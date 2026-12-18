@@ -27,7 +27,7 @@ if ($recordId === '') {
 $cIdEsc = $db->quote($recordId);
 $campRes = $db->query(
     "SELECT c.*, q.billing_account_id, q.billing_contact_id, q.name AS quote_name, q.id AS quote_id,
-            q.subtotal_amount AS q_subtotal, q.tax_amount AS q_tax, q.total_amount AS q_total
+            q.subtotal_amount AS q_subtotal, q.tax_amount AS q_tax, q.total_amount AS q_total, q.assigned_user_id AS q_assigned_user_id
      FROM rt_radiocampaigns c
      LEFT JOIN aos_quotes q ON q.id = c.linked_quote_id AND q.deleted = 0
      WHERE c.id = '{$cIdEsc}' AND c.deleted = 0
@@ -54,7 +54,7 @@ if ($quoteId === '') {
     if ($jRow && !empty($jRow['quote_id'])) {
         $quoteId = (string) $jRow['quote_id'];
         $qRes = $db->query(
-            "SELECT id, billing_account_id, billing_contact_id, name, subtotal_amount, tax_amount, total_amount
+            "SELECT id, billing_account_id, billing_contact_id, name, subtotal_amount, tax_amount, total_amount, assigned_user_id
              FROM aos_quotes WHERE id = '" . $db->quote($quoteId) . "' AND deleted = 0 LIMIT 1",
             false
         );
@@ -65,6 +65,7 @@ if ($quoteId === '') {
             $camp['q_subtotal'] = $qData['subtotal_amount'];
             $camp['q_tax'] = $qData['tax_amount'];
             $camp['q_total'] = $qData['total_amount'];
+            $camp['q_assigned_user_id'] = $qData['assigned_user_id'];
         }
     }
 }
@@ -73,6 +74,8 @@ $accountId = (string) ($camp['billing_account_id'] ?? '');
 $contactId = (string) ($camp['billing_contact_id'] ?? '');
 $cart = (string) ($camp['myriad_cart_number'] ?: '');
 $campName = (string) $camp['name'];
+$ownerId = (string) ($camp['assigned_user_id'] ?: ($camp['q_assigned_user_id'] ?? ($current_user->id ?? '1')));
+$ownerIdEsc = $db->quote($ownerId);
 
 // Check if an invoice is already linked to this quote/campaign
 $invCheckRes = $db->query(
@@ -158,10 +161,10 @@ if ($invRow) {
             description, deleted, assigned_user_id, billing_account_id, billing_contact_id,
             number, total_amt, subtotal_amount, discount_amount, tax_amount,
             shipping_amount, shipping_tax, shipping_tax_amt, total_amount,
-            currency_id, status, due_date, invoiced_date
+            currency_id, status, due_date, invoice_date
         ) VALUES (
             '{$invId}', '{$invNameEsc}', '{$nowUtc}', '{$nowUtc}', '1', '1',
-            '{$descEsc}', 0, '1', '" . $db->quote($accountId) . "', '" . $db->quote($contactId) . "',
+            '{$descEsc}', 0, '{$ownerIdEsc}', '" . $db->quote($accountId) . "', '" . $db->quote($contactId) . "',
             {$nextNum}, {$subtotal}, {$subtotal}, 0.00, {$vatAmt},
             0.00, 0, 0.00, {$grandTotal},
             '-99', 'Unpaid', '{$dueDate}', '{$todayDate}'

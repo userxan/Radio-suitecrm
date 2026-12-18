@@ -425,6 +425,34 @@ HTML;
             false
         );
 
+        // Also synchronize the Tax Invoice PDF template header & footer with updated station branding
+        $invoiceTemplateId = 'e5a8c210-7b3d-4f19-9a4e-82c1d6b0f911';
+        $studioAddress = htmlspecialchars((string) ($branding['studio_address'] ?? ''), ENT_QUOTES);
+        $stationPhone = htmlspecialchars((string) ($branding['station_phone'] ?? ''), ENT_QUOTES);
+        $stationEmail = htmlspecialchars((string) ($branding['station_email'] ?? ''), ENT_QUOTES);
+        $vatNumber = htmlspecialchars((string) ($branding['vat_number'] ?? ''), ENT_QUOTES);
+        $contactParts = array_filter([
+            $stationPhone,
+            $stationEmail,
+            $vatNumber !== '' ? "VAT No: {$vatNumber}" : '',
+        ]);
+        $contactLine = implode(' | ', $contactParts);
+
+        $invHeaderHtml = <<<HTML
+<table width="100%" cellpadding="2" cellspacing="0"><tr><td width="16%"><img src="{$fullLogoUrl}" width="62" height="62" /></td><td width="50%"><font size="15" color="{$purple}"><b>{$stationName}</b></font><br /><font size="8" color="{$grey}">{$stationTagline}</font><br /><font size="7" color="{$grey}">{$studioAddress}</font></td><td width="34%" align="right"><font size="19" color="{$teal}"><b>TAX INVOICE</b></font><br /><font size="8" color="{$grey}">{$contactLine}</font></td></tr></table><hr />
+HTML;
+        $invFooterHtml = <<<HTML
+<hr /><table width="100%" cellpadding="2" cellspacing="0"><tr><td width="75%"><font size="8" color="{$grey}">{$stationName} | {$contactLine}</font></td><td width="25%" align="right"><font size="8" color="{$grey}">Page {PAGENO}</font></td></tr></table>
+HTML;
+        $invHdrEsc = $db->quote(htmlspecialchars(trim($invHeaderHtml)));
+        $invFtrEsc = $db->quote(htmlspecialchars(trim($invFooterHtml)));
+        $db->query(
+            "UPDATE aos_pdf_templates
+             SET pdfheader = '{$invHdrEsc}', pdffooter = '{$invFtrEsc}', date_modified = '{$now}'
+             WHERE (id = '{$invoiceTemplateId}' OR name = 'Standard Radio Tax Invoice PDF') AND deleted = 0",
+            false
+        );
+
         return true;
     }
 
