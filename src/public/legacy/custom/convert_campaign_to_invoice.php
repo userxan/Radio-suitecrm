@@ -16,7 +16,8 @@ use RadioCRM\RadioStationConfigService;
 global $db, $current_user;
 
 if (empty($current_user) || empty($current_user->id)) {
-    die('Authentication required.');
+    header('Location: index.php?module=Users&action=Login');
+    exit;
 }
 
 $recordId = trim((string) ($_REQUEST['record'] ?? ''));
@@ -70,11 +71,37 @@ if ($quoteId === '') {
     }
 }
 
+$stConfig = RadioStationConfigService::getSettings($db);
+$stName = (string) ($stConfig['station_name'] ?? 'Community Radio FM');
+$vatPercent = isset($stConfig['vat_rate']) && is_numeric($stConfig['vat_rate'])
+    ? (float) $stConfig['vat_rate']
+    : (RadioScheduleService::DEFAULT_VAT_RATE * 100.0);
+$vatDecimal = $vatPercent / 100.0;
+$vatString = number_format($vatPercent, 1, '.', '');
+
+// Determine dynamic fallback slot part_number and base rate from station config
+$fallbackPartNumber = 'MORNING-BUZZ';
+$fallbackBaseRate = 350.00;
+if (!empty($stConfig['slots']) && is_array($stConfig['slots'])) {
+    if (!empty($stConfig['slots']['MORNING-BUZZ'])) {
+        $fallbackPartNumber = (string) ($stConfig['slots']['MORNING-BUZZ']['part_number'] ?? 'MORNING-BUZZ');
+        $fallbackBaseRate = (float) ($stConfig['slots']['MORNING-BUZZ']['rate'] ?? 350.00);
+    } else {
+        $firstSlot = reset($stConfig['slots']);
+        if (is_array($firstSlot)) {
+            $fallbackPartNumber = (string) ($firstSlot['part_number'] ?? 'MORNING-BUZZ');
+            $fallbackBaseRate = (float) ($firstSlot['rate'] ?? 350.00);
+        }
+    }
+}
+
 $accountId = (string) ($camp['billing_account_id'] ?? '');
 $contactId = (string) ($camp['billing_contact_id'] ?? '');
 $cart = (string) ($camp['myriad_cart_number'] ?: '');
 $campName = (string) $camp['name'];
-$ownerId = (string) ($camp['assigned_user_id'] ?: ($camp['q_assigned_user_id'] ?? ($current_user->id ?? '1')));
+$actorId = (string) ($current_user->id ?: '1');
+$actorIdEsc = $db->quote($actorId);
+$ownerId = (string) ($camp['assigned_user_id'] ?: ($camp['q_assigned_user_id'] ?? $actorId));
 $ownerIdEsc = $db->quote($ownerId);
 
 // Check if an invoice is already linked to this quote/campaign
@@ -111,25 +138,22 @@ if ($quoteId !== '') {
 $reconciledSpots = (int) ($camp['reconciled_spots'] ?? 0);
 $totalSpots = (int) ($reconciledSpots > 0 ? $reconciledSpots : ($camp['number_of_spots'] ?: 1));
 $spotDur = (string) ($camp['spot_length'] ?: '30 sec');
-$durationMult = RadioScheduleService::getDurationMultiplier($spotDur);
+$durationMult = RadioScheduleService::getDurationMultiplier($spotDur, $db);
 
-$unitPrice = round(350.00 * $durationMult, 2);
+$unitPrice = round($fallbackBaseRate * $durationMult, 2);
 if (!empty($quoteLines) && !empty($quoteLines[0]['product_unit_price'])) {
     $unitPrice = round((float) $quoteLines[0]['product_unit_price'], 2);
 }
 
 if ($reconciledSpots <= 0 && !empty($quoteLines) && (float) ($camp['q_subtotal'] ?? 0) > 0) {
     $subtotal = round((float) $camp['q_subtotal'], 2);
-    $vatAmt = round((float) ($camp['q_tax'] ?? ($subtotal * RadioScheduleService::DEFAULT_VAT_RATE)), 2);
+    $vatAmt = round((float) ($camp['q_tax'] ?? ($subtotal * $vatDecimal)), 2);
     $grandTotal = round((float) ($camp['q_total'] ?? ($subtotal + $vatAmt)), 2);
 } else {
     $subtotal = round($totalSpots * $unitPrice, 2);
-    $vatAmt = round($subtotal * RadioScheduleService::DEFAULT_VAT_RATE, 2);
+    $vatAmt = round($subtotal * $vatDecimal, 2);
     $grandTotal = round($subtotal + $vatAmt, 2);
 }
-
-$stConfig = RadioStationConfigService::getSettings($db);
-$stName = (string) ($stConfig['station_name'] ?? 'Radio Station');
 
 $invName = 'Invoice - ' . $campName;
 $invNameEsc = $db->quote($invName);
@@ -144,6 +168,7 @@ if ($invRow) {
             subtotal_amount = {$subtotal},
             tax_amount = {$vatAmt},
             total_amount = {$grandTotal},
+            modified_user_id = '{$actorIdEsc}',
             date_modified = '{$nowUtc}',
             description = '{$descEsc}'
          WHERE id = '" . $db->quote($invId) . "'",
@@ -163,7 +188,7 @@ if ($invRow) {
             shipping_amount, shipping_tax, shipping_tax_amt, total_amount,
             currency_id, status, due_date, invoice_date
         ) VALUES (
-            '{$invId}', '{$invNameEsc}', '{$nowUtc}', '{$nowUtc}', '1', '1',
+            '{$invId}', '{$invNameEsc}', '{$nowUtc}', '{$nowUtc}', '{$actorIdEsc}', '{$actorIdEsc}',
             '{$descEsc}', 0, '{$ownerIdEsc}', '" . $db->quote($accountId) . "', '" . $db->quote($contactId) . "',
             {$nextNum}, {$subtotal}, {$subtotal}, 0.00, {$vatAmt},
             0.00, 0, 0.00, {$grandTotal},
@@ -179,8 +204,8 @@ if ($invRow) {
             deleted, assigned_user_id, total_amt, discount_amount, subtotal_amount,
             tax_amount, subtotal_tax_amount, total_amount, parent_type, parent_id, number, currency_id
         ) VALUES (
-            '{$groupId}', 'Broadcast Schedule', '{$nowUtc}', '{$nowUtc}', '1', '1',
-            0, '1', {$subtotal}, 0.00, {$subtotal},
+            '{$groupId}', 'Broadcast Schedule', '{$nowUtc}', '{$nowUtc}', '{$actorIdEsc}', '{$actorIdEsc}',
+            0, '{$ownerIdEsc}', {$subtotal}, 0.00, {$subtotal},
             {$vatAmt}, {$grandTotal}, {$grandTotal}, 'AOS_Invoices', '{$invId}', 1, '-99'
         )",
         false
@@ -191,14 +216,14 @@ if ($invRow) {
         foreach ($quoteLines as $ql) {
             $lineId = RadioQuoteScheduleProducts::generateUuid();
             $lName = $db->quote((string) ($ql['name'] ?? ($stName . ' Commercial Broadcast')));
-            $lPart = $db->quote((string) ($ql['part_number'] ?: 'MORNING-BUZZ'));
+            $lPart = $db->quote((string) ($ql['part_number'] ?: $fallbackPartNumber));
             $lProdId = $db->quote((string) ($ql['product_id'] ?? ''));
             $lDesc = $db->quote((string) ($ql['description'] ?? $desc));
             $lQty = (float) ($ql['product_qty'] ?? 1);
             $lUnit = (float) ($ql['product_unit_price'] ?? $unitPrice);
             $lTot = (float) ($ql['product_total_price'] ?? round($lQty * $lUnit, 2));
-            $lVat = $db->quote((string) ($ql['vat'] ?? '15.0'));
-            $lVatAmt = (float) ($ql['vat_amt'] ?? round($lTot * RadioScheduleService::DEFAULT_VAT_RATE, 2));
+            $lVat = $db->quote((string) ($ql['vat'] ?? $vatString));
+            $lVatAmt = (float) ($ql['vat_amt'] ?? round($lTot * $vatDecimal, 2));
             $db->query(
                 "INSERT INTO aos_products_quotes (
                     id, name, part_number, product_id, group_id, number, date_entered, date_modified,
@@ -207,7 +232,7 @@ if ($invRow) {
                     product_total_price, vat, vat_amt, currency_id
                 ) VALUES (
                     '{$lineId}', '{$lName}', '{$lPart}', '{$lProdId}', '{$groupId}', {$lineNum}, '{$nowUtc}', '{$nowUtc}',
-                    '1', '1', '{$lDesc}', 0, '1',
+                    '{$actorIdEsc}', '{$actorIdEsc}', '{$lDesc}', 0, '{$ownerIdEsc}',
                     'AOS_Invoices', '{$invId}', {$lQty}, {$lUnit}, {$lUnit},
                     {$lTot}, '{$lVat}', {$lVatAmt}, '-99'
                 )",
@@ -216,7 +241,6 @@ if ($invRow) {
             $lineNum++;
         }
     } else {
-        // Add line item with part_number for ICASA & Invoice slot reporting
         $lineId = RadioQuoteScheduleProducts::generateUuid();
         $prodName = $stName . ' Commercial Broadcast - ' . $spotDur;
         $db->query(
@@ -225,9 +249,9 @@ if ($invRow) {
                 description, deleted, assigned_user_id, parent_type, parent_id,
                 product_qty, product_list_price, product_unit_price, product_total_price, vat, vat_amt, currency_id
             ) VALUES (
-                '{$lineId}', '" . $db->quote($prodName) . "', 'MORNING-BUZZ', '{$groupId}', 1, '{$nowUtc}', '{$nowUtc}', '1', '1',
-                '{$descEsc}', 0, '1', 'AOS_Invoices', '{$invId}',
-                {$totalSpots}, {$unitPrice}, {$unitPrice}, {$subtotal}, '15.0', {$vatAmt}, '-99'
+                '{$lineId}', '" . $db->quote($prodName) . "', '" . $db->quote($fallbackPartNumber) . "', '{$groupId}', 1, '{$nowUtc}', '{$nowUtc}', '{$actorIdEsc}', '{$actorIdEsc}',
+                '{$descEsc}', 0, '{$ownerIdEsc}', 'AOS_Invoices', '{$invId}',
+                {$totalSpots}, {$unitPrice}, {$unitPrice}, {$subtotal}, '" . $db->quote($vatString) . "', {$vatAmt}, '-99'
             )",
             false
         );

@@ -49,11 +49,14 @@ if (isset($container) && $container instanceof ContainerBuilder) {
     // (matching quotes and invoices) so all campaign action buttons and the MP3/WAV Audio Studio are always visible.
     if ($container->hasParameter('legacy.module_routing')) {
         $moduleRouting = (array) $container->getParameter('legacy.module_routing');
-        $moduleRouting['rt-radiocampaigns'] = [
+        $legacyRecordRoute = [
             'index' => true,
             'list' => true,
             'record' => false,
         ];
+        $moduleRouting['RT_RadioCampaigns'] = $legacyRecordRoute;
+        $moduleRouting['rt-radiocampaigns'] = $legacyRecordRoute;
+        $moduleRouting['rt_radiocampaigns'] = $legacyRecordRoute;
         $container->setParameter('legacy.module_routing', $moduleRouting);
     }
 }

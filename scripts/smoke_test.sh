@@ -30,11 +30,15 @@ echo "[Smoke 4/6] Running Radio Station Market Enhancements Suite..."
 docker exec -u www-data radio_crm_web php /opt/radio_crm_repo/tests/test_radio_enhancements.php
 
 # 5. Run Station Setup Wizard & Branding Architecture Suite
-echo "[Smoke 5/6] Running Station Setup Wizard & Branding Architecture Suite..."
+echo "[Smoke 5/7] Running Station Setup Wizard & Branding Architecture Suite..."
 docker exec -u www-data radio_crm_web php /opt/radio_crm_repo/tests/test_station_wizard.php
 
-# 6. Inspect generated Myriad export files (Section 21.4)
-echo "[Smoke 6/6] Verifying generated Myriad CSV & daily .log files in /srv/myriad_exports ..."
+# 6. Run Professional UX, Security & White-Label Upgrades Suite
+echo "[Smoke 6/7] Running Professional UX, Security & White-Label Upgrades Suite..."
+docker exec -u www-data radio_crm_web php /opt/radio_crm_repo/tests/test_professional_upgrades.php
+
+# 7. Inspect generated Myriad export files (Section 21.4)
+echo "[Smoke 7/7] Verifying generated Myriad CSV & daily .log files in /srv/myriad_exports ..."
 find /srv/myriad_exports -maxdepth 1 -type f -name '*.csv' -printf '%TY-%Tm-%Td %TH:%TM %p\n' | sort
 find /srv/myriad_exports/myriad_daily_logs -maxdepth 1 -type f -printf '%p\n' | sort
 ls -ld /srv/myriad_exports /srv/myriad_exports/myriad_daily_logs

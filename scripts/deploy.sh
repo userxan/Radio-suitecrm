@@ -15,6 +15,8 @@ mkdir -p \
     "${APP_ROOT}/public/legacy/modules/RT_RadioCampaigns/views" \
     "${APP_ROOT}/public/legacy/custom/include/RadioCRM" \
     "${APP_ROOT}/public/legacy/custom/metadata" \
+    "${APP_ROOT}/public/legacy/custom/themes/suite8/css" \
+    "${APP_ROOT}/public/legacy/custom/themes/suite8/tpls" \
     "${APP_ROOT}/public/legacy/custom/modules/AOS_Quotes/metadata" \
     "${APP_ROOT}/public/legacy/custom/modules/AOS_Quotes/tpls" \
     "${APP_ROOT}/public/legacy/custom/modules/AOS_Quotes/views" \

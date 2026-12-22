@@ -21,4 +21,16 @@ if (ACLController::checkAccess('RT_RadioCampaigns', 'list', true)) {
         'List',
         'RT_RadioCampaigns',
     ];
+    $module_menu[] = [
+        'index.php?module=RT_RadioCampaigns&action=Dashboard',
+        $mod_strings['LNK_DASHBOARD'] ?? 'Executive Revenue & ICASA Dashboard',
+        'View',
+        'RT_RadioCampaigns',
+    ];
+    $module_menu[] = [
+        'index.php?module=RT_RadioCampaigns&action=LiveReadSheet',
+        $mod_strings['LNK_LIVEREAD_SHEET'] ?? 'Studio Daily Live-Read Sheet',
+        'View',
+        'RT_RadioCampaigns',
+    ];
 }

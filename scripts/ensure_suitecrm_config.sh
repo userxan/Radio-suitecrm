@@ -117,6 +117,14 @@ $sugar_config['installed_locked'] = true;
 $sugar_config['installed'] = true;
 $sugar_config['upload_maxsize'] = 67108864;
 
+// Allow direct navigation to Radio CRM custom legacy actions inside SuiteCRM 8 shell
+$sugar_config['http_referer']['actions'] = [
+    'index', 'ListView', 'DetailView', 'EditView', 'oauth', 'authorize',
+    'Authenticate', 'Login', 'SupportPortal',
+    'radio_station_wizard', 'radio_station_dashboard', 'radio_liveread_sheet',
+    'Dashboard', 'LiveReadSheet',
+];
+
 // Dynamic site_url for multi-IP/domain access
 if (isset($_SERVER['HTTP_HOST']) && !empty($_SERVER['HTTP_HOST'])) {
     $proto = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') ? 'https://' : 'http://';

@@ -65,8 +65,8 @@ echo "======================================================================\n";
 $db->query("DELETE FROM aos_quotes_cstm WHERE id_c IN (SELECT id FROM aos_quotes WHERE name LIKE 'Acceptance Quote%' OR name = 'Test Radio Advert Quote')", false);
 $db->query("DELETE FROM aos_products_quotes WHERE parent_type = 'AOS_Quotes' AND parent_id IN (SELECT id FROM aos_quotes WHERE name LIKE 'Acceptance Quote%' OR name = 'Test Radio Advert Quote')", false);
 $db->query("DELETE FROM aos_line_item_groups WHERE parent_id IN (SELECT id FROM aos_quotes WHERE name LIKE 'Acceptance Quote%' OR name = 'Test Radio Advert Quote')", false);
-$db->query("DELETE FROM rt_radiocampaigns_aos_quotes_c", false);
-$db->query("DELETE FROM rt_radiocampaigns", false);
+$db->query("DELETE FROM rt_radiocampaigns_aos_quotes_c WHERE rt_radiocampaigns_aos_quotesrt_radiocampaigns_ida IN (SELECT id FROM rt_radiocampaigns WHERE name LIKE 'Radio Campaign - Acceptance Quote%' OR name = 'Radio Campaign - Test Radio Advert Quote' OR name LIKE 'Radio Campaign - Rep Owned%' OR name LIKE 'Acceptance%')", false);
+$db->query("DELETE FROM rt_radiocampaigns WHERE name LIKE 'Radio Campaign - Acceptance Quote%' OR name = 'Radio Campaign - Test Radio Advert Quote' OR name LIKE 'Radio Campaign - Rep Owned%' OR name LIKE 'Acceptance%'", false);
 $db->query("DELETE FROM aos_quotes WHERE name LIKE 'Acceptance Quote%' OR name = 'Test Radio Advert Quote'", false);
 $db->query("DELETE FROM users WHERE user_name LIKE 'radio_sales_rep_%'", false);
 $db->query("DELETE FROM acl_roles WHERE name = 'Radio Owner Only Role'", false);
@@ -539,12 +539,19 @@ $calcOpt1MonToMon = RadioScheduleService::calculateSchedule(
     '30 sec',
     'option_1'
 );
+$opt1MonSpots = 0;
+foreach (($opt1Def['prime_slots'] ?? []) as $pf => $pv) {
+    if (str_starts_with((string) $pf, 'mon_')) {
+        $opt1MonSpots += (int) $pv;
+    }
+}
+$expectedOpt1MonToMonSpots = (int) array_sum($opt1Def['prime_slots'] ?? []) + $opt1MonSpots;
 $opt1MonToMonSubtotal = (float) ($calcOpt1MonToMon['totals']['subtotal_amount'] ?? 0.0);
-$opt1MonToMonOk = ($calcOpt1MonToMon['total_spots'] === 60)
+$opt1MonToMonOk = ($calcOpt1MonToMon['total_spots'] === $expectedOpt1MonToMonSpots)
     && (round($opt1MonToMonSubtotal, 2) === 5999.00)
     && (round((float) ($calcOpt1MonToMon['totals']['tax_amount'] ?? 0.0), 2) === 899.85);
 
-// 1c. Calculate Option 2 with Mon-to-Mon 8 calendar days (60 spots -> 1 package = R6,999.00)
+// 1c. Calculate Option 2 with Mon-to-Mon 8 calendar days (1 package = R6,999.00)
 $calcOpt2 = RadioScheduleService::calculateSchedule(
     $opt2Def['prime_slots'] ?? [],
     '2026-10-19',
@@ -553,8 +560,15 @@ $calcOpt2 = RadioScheduleService::calculateSchedule(
     '30 sec',
     'option_2'
 );
+$opt2MonSpots = 0;
+foreach (($opt2Def['prime_slots'] ?? []) as $pf => $pv) {
+    if (str_starts_with((string) $pf, 'mon_')) {
+        $opt2MonSpots += (int) $pv;
+    }
+}
+$expectedOpt2MonToMonSpots = (int) array_sum($opt2Def['prime_slots'] ?? []) + $opt2MonSpots;
 $opt2Subtotal = (float) ($calcOpt2['totals']['subtotal_amount'] ?? 0.0);
-$opt2Ok = ($calcOpt2['total_spots'] === 60)
+$opt2Ok = ($calcOpt2['total_spots'] === $expectedOpt2MonToMonSpots)
     && (round($opt2Subtotal, 2) === 6999.00)
     && (round((float) ($calcOpt2['totals']['tax_amount'] ?? 0.0), 2) === 1049.85);
 

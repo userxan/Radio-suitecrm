@@ -18,6 +18,9 @@ class CustomAOS_QuotesViewEdit extends AOS_QuotesViewEdit
     {
         $catalogue = RadioScheduleService::getCatalogueProducts($GLOBALS['db'] ?? null);
         $stConfig = RadioStationConfigService::getSettings($GLOBALS['db'] ?? null);
+        $palette = RadioStationConfigService::getThemePalette($GLOBALS['db'] ?? null, $stConfig);
+        $currencySymbol = (string) ($stConfig['currency_symbol'] ?? 'R');
+        $vatRate = isset($stConfig['vat_rate']) && is_numeric($stConfig['vat_rate']) ? (float) $stConfig['vat_rate'] : 15.0;
         $confSlots = $stConfig['slots'] ?? RadioStationConfigService::DEFAULT_SLOTS;
 
         $slotsForTpl = [];
@@ -45,8 +48,12 @@ class CustomAOS_QuotesViewEdit extends AOS_QuotesViewEdit
             $minWknd = min($wkndRates);
             $maxWknd = max($wkndRates);
 
-            $wkLabel = ($minWk === $maxWk) ? sprintf('R%.2f', $minWk) : sprintf('R%.2f - R%.2f', $minWk, $maxWk);
-            $wkndLabel = ($minWknd === $maxWknd) ? sprintf('R%.2f', $minWknd) : sprintf('R%.2f - R%.2f', $minWknd, $maxWknd);
+            $wkLabel = ($minWk === $maxWk)
+                ? sprintf('%s%.2f', $currencySymbol, $minWk)
+                : sprintf('%s%.2f - %s%.2f', $currencySymbol, $minWk, $currencySymbol, $maxWk);
+            $wkndLabel = ($minWknd === $maxWknd)
+                ? sprintf('%s%.2f', $currencySymbol, $minWknd)
+                : sprintf('%s%.2f - %s%.2f', $currencySymbol, $minWknd, $currencySymbol, $maxWknd);
 
             $slotsForTpl[$slotKey] = [
                 'key' => $slotKey,
@@ -130,7 +137,13 @@ class CustomAOS_QuotesViewEdit extends AOS_QuotesViewEdit
             'RADIO_PACKAGES_JSON' => json_encode($packages, JSON_UNESCAPED_SLASHES),
             'RADIO_EXTRAS_CATALOGUE' => $extrasCatalogue,
             'RADIO_EXTRAS_JSON' => json_encode($extrasCatalogue, JSON_UNESCAPED_SLASHES),
-            'RADIO_CURRENCY' => $stConfig['currency_symbol'] ?? 'R',
+            'RADIO_SLOTS_JSON' => json_encode($slotsForTpl, JSON_UNESCAPED_SLASHES),
+            'RADIO_DURATION_MULTIPLIERS_JSON' => json_encode($stConfig['duration_multipliers'] ?? RadioStationConfigService::DEFAULT_SETTINGS['duration_multipliers'], JSON_UNESCAPED_SLASHES),
+            'RADIO_CURRENCY' => $currencySymbol,
+            'RADIO_VAT_RATE' => $vatRate,
+            'RADIO_PRIMARY_COLOR' => $palette['primary'],
+            'RADIO_ACCENT_COLOR' => $palette['accent'],
+            'RADIO_PRIMARY_SOFT' => $palette['primary_soft'],
             'RADIO_STATION_CONFIGURED' => RadioStationConfigService::isConfigured($GLOBALS['db'] ?? null),
             'RADIO_STATION_NAME' => $stConfig['station_name'] ?? 'Community Radio FM',
         ];

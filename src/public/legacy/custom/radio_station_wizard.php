@@ -8,9 +8,11 @@ if (!defined('sugarEntry') || !sugarEntry) {
 
 require_once 'custom/include/RadioCRM/RadioStationConfigService.php';
 require_once 'custom/include/RadioCRM/RadioScheduleService.php';
+require_once 'custom/include/RadioCRM/RadioUiIcons.php';
 
 use RadioCRM\RadioStationConfigService;
 use RadioCRM\RadioScheduleService;
+use RadioCRM\RadioUiIcons;
 
 global $current_user, $db;
 
@@ -55,7 +57,7 @@ if ($subAction === 'import_json') {
     if (!empty($_FILES['profile_json']['tmp_name']) && is_uploaded_file($_FILES['profile_json']['tmp_name'])) {
         $raw = (string) file_get_contents($_FILES['profile_json']['tmp_name']);
         if (RadioStationConfigService::importProfileJson($raw, $db)) {
-            $notice = '✓ Station profile imported successfully! Branding, products, packages, and rate cards updated.';
+            $notice = 'Station profile imported successfully. Branding, products, packages, and rate cards updated.';
             $noticeType = 'success';
         } else {
             $notice = 'ERROR: Invalid JSON profile file.';
@@ -73,7 +75,7 @@ if ($subAction === 'reset_defaults') {
     $currentCfg['package_presets'] = RadioStationConfigService::DEFAULT_SETTINGS['package_presets'];
     $currentCfg['duration_multipliers'] = RadioStationConfigService::DEFAULT_SETTINGS['duration_multipliers'];
     if (RadioStationConfigService::saveSettings($currentCfg, $db)) {
-        $notice = '✓ Show slots, rate card prices, and package presets have been reset to default rate card values.';
+        $notice = 'Show slots, rate card prices, and package presets have been reset to default rate card values.';
         $noticeType = 'success';
     }
 }
@@ -87,6 +89,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($subAction === 'save_wizard')) {
         'station_callsign' => trim((string) ($_POST['station_callsign'] ?? 'RADIO')),
         'station_frequency' => trim((string) ($_POST['station_frequency'] ?? '101.5 FM')),
         'station_tagline' => trim((string) ($_POST['station_tagline'] ?? '')),
+        'primary_color' => RadioStationConfigService::normalizeHexColor((string) ($_POST['primary_color'] ?? '#5E2B83'), '#5E2B83'),
+        'accent_color' => RadioStationConfigService::normalizeHexColor((string) ($_POST['accent_color'] ?? '#1B8FA3'), '#1B8FA3'),
+        'public_base_url' => rtrim(trim((string) ($_POST['public_base_url'] ?? '')), '/'),
         'station_manager_name' => trim((string) ($_POST['station_manager_name'] ?? '')),
         'station_email' => trim((string) ($_POST['station_email'] ?? '')),
         'station_phone' => trim((string) ($_POST['station_phone'] ?? '')),
@@ -94,7 +99,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($subAction === 'save_wizard')) {
         'vat_number' => trim((string) ($_POST['vat_number'] ?? '')),
         'vat_rate' => (float) ($_POST['vat_rate'] ?? 15.0),
         'currency_symbol' => trim((string) ($_POST['currency_symbol'] ?? 'R')),
-        'currency_iso' => trim((string) ($_POST['currency_iso'] ?? 'ZAR')),
+        'currency_iso' => strtoupper(trim((string) ($_POST['currency_iso'] ?? 'ZAR'))),
+        'bank_name' => trim((string) ($_POST['bank_name'] ?? '')),
+        'bank_account_name' => trim((string) ($_POST['bank_account_name'] ?? '')),
+        'bank_account_number' => trim((string) ($_POST['bank_account_number'] ?? '')),
+        'bank_branch_code' => trim((string) ($_POST['bank_branch_code'] ?? '')),
+        'payment_terms_note' => trim((string) ($_POST['payment_terms_note'] ?? '')),
         'hourly_capacity' => max(1, (int) ($_POST['hourly_capacity'] ?? 20)),
         'max_ad_minutes_per_hour' => max(1.0, (float) ($_POST['max_ad_minutes_per_hour'] ?? 10.0)),
         'cart_range_start' => (int) ($_POST['cart_range_start'] ?? 2000),
@@ -216,7 +226,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($subAction === 'save_wizard')) {
     }
 
     if (RadioStationConfigService::saveSettings($settingsData, $db)) {
-        $notice = '✓ Station setup saved successfully! All branding, product codes, rate cards, packages, and PDF templates updated across the program.';
+        $notice = 'Station setup saved successfully. All branding, product codes, rate cards, packages, and PDF templates updated across the program.';
         $noticeType = 'success';
     } else {
         $notice = 'ERROR: Failed to save station settings to database.';
@@ -236,6 +246,11 @@ $stationCallsign = htmlspecialchars((string) ($cfg['station_callsign'] ?? 'RADIO
 $stationFreq = htmlspecialchars((string) ($cfg['station_frequency'] ?? '101.5 FM'), ENT_QUOTES);
 $stationTagline = htmlspecialchars((string) ($cfg['station_tagline'] ?? ''), ENT_QUOTES);
 $logoUrl = htmlspecialchars((string) ($cfg['station_logo_url'] ?? 'custom/include/RadioCRM/radio_station_logo.png'), ENT_QUOTES);
+$palette = RadioStationConfigService::getThemePalette($db, $cfg);
+$primaryColor = htmlspecialchars($palette['primary'], ENT_QUOTES);
+$primaryDark = htmlspecialchars($palette['primary_dark'], ENT_QUOTES);
+$accentColor = htmlspecialchars($palette['accent'], ENT_QUOTES);
+$publicBaseUrl = htmlspecialchars((string) ($cfg['public_base_url'] ?? ''), ENT_QUOTES);
 $managerName = htmlspecialchars((string) ($cfg['station_manager_name'] ?? ''), ENT_QUOTES);
 $email = htmlspecialchars((string) ($cfg['station_email'] ?? ''), ENT_QUOTES);
 $phone = htmlspecialchars((string) ($cfg['station_phone'] ?? ''), ENT_QUOTES);
@@ -244,6 +259,11 @@ $vatNum = htmlspecialchars((string) ($cfg['vat_number'] ?? ''), ENT_QUOTES);
 $vatRate = (float) ($cfg['vat_rate'] ?? 15.0);
 $currencySymbol = htmlspecialchars((string) ($cfg['currency_symbol'] ?? 'R'), ENT_QUOTES);
 $currencyIso = htmlspecialchars((string) ($cfg['currency_iso'] ?? 'ZAR'), ENT_QUOTES);
+$bankName = htmlspecialchars((string) ($cfg['bank_name'] ?? ''), ENT_QUOTES);
+$bankAccountName = htmlspecialchars((string) ($cfg['bank_account_name'] ?? ''), ENT_QUOTES);
+$bankAccountNumber = htmlspecialchars((string) ($cfg['bank_account_number'] ?? ''), ENT_QUOTES);
+$bankBranchCode = htmlspecialchars((string) ($cfg['bank_branch_code'] ?? ''), ENT_QUOTES);
+$paymentTermsNote = htmlspecialchars((string) ($cfg['payment_terms_note'] ?? ''), ENT_QUOTES);
 $hourlyCap = (int) ($cfg['hourly_capacity'] ?? 20);
 $maxAdMin = (float) ($cfg['max_ad_minutes_per_hour'] ?? 10.0);
 $cartStart = (int) ($cfg['cart_range_start'] ?? 2000);
@@ -266,6 +286,9 @@ $exportDir = htmlspecialchars((string) ($cfg['export_dir'] ?? '/srv/myriad_expor
 <div class="radio-wizard-root <?= $isEmbedded ? 'radio-wizard-embedded' : 'radio-wizard-standalone' ?>">
     <style>
     .radio-wizard-root {
+        --radio-primary: <?= $primaryColor ?>;
+        --radio-primary-dark: <?= $primaryDark ?>;
+        --radio-accent: <?= $accentColor ?>;
         width: 100%;
         max-width: 100%;
         box-sizing: border-box;
@@ -286,7 +309,7 @@ $exportDir = htmlspecialchars((string) ($cfg['export_dir'] ?? '/srv/myriad_expor
         margin-top: 10px;
     }
     .radio-wizard-root .wizard-banner {
-        background: linear-gradient(135deg, #5E2B83 0%, #35134d 100%);
+        background: linear-gradient(135deg, var(--radio-primary) 0%, var(--radio-primary-dark) 100%);
         color: #ffffff;
         padding: 22px 28px;
         display: flex;
@@ -353,8 +376,8 @@ $exportDir = htmlspecialchars((string) ($cfg['export_dir'] ?? '/srv/myriad_expor
         color: #1e293b;
     }
     .radio-wizard-root .tab-btn.active {
-        color: #5E2B83;
-        border-bottom-color: #5E2B83;
+        color: var(--radio-primary);
+        border-bottom-color: var(--radio-primary);
         background: #ffffff;
     }
     /* Wizard Body */
@@ -395,7 +418,7 @@ $exportDir = htmlspecialchars((string) ($cfg['export_dir'] ?? '/srv/myriad_expor
         margin: 0 0 8px 0;
         font-size: 18px;
         font-weight: 700;
-        color: #5E2B83;
+        color: var(--radio-primary);
     }
     .radio-wizard-root .section-desc {
         font-size: 13px;
@@ -404,13 +427,13 @@ $exportDir = htmlspecialchars((string) ($cfg['export_dir'] ?? '/srv/myriad_expor
     }
     .radio-wizard-root .grid-3 {
         display: grid;
-        grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+        grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
         gap: 16px;
         margin-bottom: 18px;
     }
     .radio-wizard-root .grid-2 {
         display: grid;
-        grid-template-columns: repeat(auto-fit, minmax(360px, 1fr));
+        grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr));
         gap: 16px;
         margin-bottom: 18px;
     }
@@ -439,8 +462,25 @@ $exportDir = htmlspecialchars((string) ($cfg['export_dir'] ?? '/srv/myriad_expor
     .radio-wizard-root .form-group textarea:focus,
     .radio-wizard-root .form-group select:focus {
         outline: none;
-        border-color: #5E2B83;
+        border-color: var(--radio-primary);
         box-shadow: 0 0 0 2px rgba(94, 43, 131, 0.15);
+    }
+    .radio-wizard-root .color-picker-row {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+    }
+    .radio-wizard-root .color-picker-row input[type="color"] {
+        width: 44px;
+        height: 38px;
+        padding: 2px;
+        border-radius: 6px;
+        cursor: pointer;
+    }
+    .radio-wizard-root .color-picker-row input[type="text"] {
+        flex: 1;
+        font-family: monospace;
+        font-weight: 600;
     }
     .radio-wizard-root .form-group .hint {
         font-size: 11.5px;
@@ -509,7 +549,7 @@ $exportDir = htmlspecialchars((string) ($cfg['export_dir'] ?? '/srv/myriad_expor
     .radio-wizard-root .data-table input:focus,
     .radio-wizard-root .data-table select:focus {
         outline: none;
-        border-color: #5E2B83;
+        border-color: var(--radio-primary);
     }
     /* Table Action Bar */
     .radio-wizard-root .table-actions-bar {
@@ -560,7 +600,7 @@ $exportDir = htmlspecialchars((string) ($cfg['export_dir'] ?? '/srv/myriad_expor
         gap: 14px;
     }
     .radio-wizard-root .btn-save-main {
-        background: #5E2B83;
+        background: var(--radio-primary);
         color: #ffffff;
         border: none;
         padding: 11px 26px;
@@ -568,14 +608,14 @@ $exportDir = htmlspecialchars((string) ($cfg['export_dir'] ?? '/srv/myriad_expor
         font-weight: 700;
         border-radius: 6px;
         cursor: pointer;
-        box-shadow: 0 2px 4px rgba(94, 43, 131, 0.2);
+        box-shadow: 0 2px 4px rgba(15, 23, 42, 0.18);
         display: inline-flex;
         align-items: center;
         gap: 8px;
-        transition: background 0.15s ease;
+        transition: opacity 0.15s ease;
     }
     .radio-wizard-root .btn-save-main:hover {
-        background: #7336a1;
+        opacity: 0.92;
     }
     .radio-wizard-root .btn-tool {
         background: #ffffff;
@@ -595,11 +635,106 @@ $exportDir = htmlspecialchars((string) ($cfg['export_dir'] ?? '/srv/myriad_expor
         background: #f1f5f9;
         color: #1e293b;
     }
+    .radio-wizard-root .table-container {
+        width: 100%;
+        overflow-x: auto;
+        -webkit-overflow-scrolling: touch;
+        border-radius: 6px;
+    }
+    .radio-wizard-root .mobile-swipe-hint {
+        display: none;
+        font-size: 11.5px;
+        color: #64748b;
+        margin: 0 0 6px 0;
+        font-weight: 600;
+    }
+    @media (max-width: 768px) {
+        .radio-wizard-root .wizard-banner {
+            padding: 16px;
+            flex-direction: column;
+            align-items: flex-start;
+            gap: 10px;
+        }
+        .radio-wizard-root .wizard-banner h1 {
+            font-size: 18px;
+        }
+        .radio-wizard-root .btn-back {
+            width: 100%;
+            justify-content: center;
+        }
+        .radio-wizard-root .wizard-tabs {
+            flex-wrap: nowrap;
+            overflow-x: auto;
+            -webkit-overflow-scrolling: touch;
+            scroll-snap-type: x proximity;
+            gap: 6px;
+            padding: 10px 12px;
+            border-bottom: 1px solid #e2e8f0;
+        }
+        .radio-wizard-root .tab-btn {
+            flex: 0 0 auto;
+            padding: 9px 14px;
+            font-size: 12.5px;
+            border-radius: 999px;
+            border: 1px solid #cbd5e1;
+            border-bottom: 1px solid #cbd5e1;
+            background: #ffffff;
+            scroll-snap-align: center;
+        }
+        .radio-wizard-root .tab-btn.active {
+            background: var(--radio-primary);
+            color: #ffffff;
+            border-color: var(--radio-primary);
+            border-bottom-color: var(--radio-primary);
+        }
+        .radio-wizard-root .wizard-content {
+            padding: 16px 14px;
+        }
+        .radio-wizard-root .grid-2,
+        .radio-wizard-root .grid-3 {
+            grid-template-columns: 1fr;
+            gap: 12px;
+        }
+        .radio-wizard-root .table-actions-bar {
+            flex-direction: column;
+            align-items: stretch;
+            gap: 10px;
+        }
+        .radio-wizard-root .mobile-swipe-hint {
+            display: block;
+        }
+        .radio-wizard-root .data-table {
+            min-width: 640px;
+        }
+        .radio-wizard-root .wizard-footer {
+            padding: 14px;
+            flex-direction: column;
+            align-items: stretch;
+        }
+        .radio-wizard-root .wizard-footer > div {
+            display: grid !important;
+            grid-template-columns: repeat(2, 1fr);
+            gap: 8px;
+            width: 100%;
+        }
+        .radio-wizard-root .wizard-footer .btn-tool {
+            justify-content: center;
+            text-align: center;
+            padding: 9px 10px;
+            font-size: 12px;
+        }
+        .radio-wizard-root .btn-save-main {
+            width: 100%;
+            justify-content: center;
+            min-height: 44px;
+            font-size: 14.5px;
+        }
+    }
     </style>
 
     <?php if ($isEmbedded): ?>
         <div style="margin-bottom: 12px; font-size: 12px; color: #64748b;">
-            <a href="index.php?module=Administration&action=index" style="color: #5E2B83; font-weight: 600; text-decoration: none;">Administration</a>
+            <a href="index.php?module=Administration&action=index" style="color: var(--radio-primary); font-weight: 600; text-decoration: none;">Administration</a>
             &nbsp;&gt;&nbsp;
             <span style="font-weight: 600; color: #1e293b;">Radio Station Setup & Rate Card Manager</span>
         </div>
@@ -608,15 +743,15 @@ $exportDir = htmlspecialchars((string) ($cfg['export_dir'] ?? '/srv/myriad_expor
     <div class="wizard-card">
         <div class="wizard-banner">
             <div>
-                <h1>📻 Radio Station Setup & Rate Card Manager</h1>
+                <h1><?= RadioUiIcons::svg('radio', 20) ?> Radio Station Setup &amp; Rate Card Manager</h1>
                 <p class="subtitle">Customize station branding, legal identity, show lineup, editable product codes, rate cards, and package presets.</p>
             </div>
             <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
                 <button type="button" class="btn-back" style="border:1px solid rgba(255,255,255,0.4); cursor:pointer;" onclick="openRadioPreviewModal()">
-                    👁️ Preview Quote & Rate Card
+                    <?= RadioUiIcons::svg('eye', 15) ?> Preview Quote &amp; Rate Card
                 </button>
                 <a href="<?= $isEmbedded ? 'index.php?module=Administration&action=radio_station_dashboard' : 'index.php?entryPoint=radio_station_dashboard' ?>" class="btn-back">
-                    📊 Revenue & ICASA Dashboard
+                    <?= RadioUiIcons::svg('chart', 15) ?> Revenue &amp; ICASA Dashboard
                 </a>
                 <a href="index.php?module=Administration&action=index" class="btn-back">← Back to Admin</a>
             </div>
@@ -624,12 +759,12 @@ $exportDir = htmlspecialchars((string) ($cfg['export_dir'] ?? '/srv/myriad_expor
 
         <!-- Navigation Tabs -->
         <div class="wizard-tabs">
-            <button type="button" class="tab-btn active" onclick="switchRadioTab('tab-branding')">1. 🏢 Station Branding & Legal</button>
-            <button type="button" class="tab-btn" onclick="switchRadioTab('tab-slots')">2. 🎙️ Show Schedule & Rate Card Slots</button>
-            <button type="button" class="tab-btn" onclick="switchRadioTab('tab-packages')">3. 📦 Package Deals & Presets</button>
-            <button type="button" class="tab-btn" onclick="switchRadioTab('tab-durations')">4. ⏱️ Durations & Categories</button>
-            <button type="button" class="tab-btn" onclick="switchRadioTab('tab-playout')">5. 📡 Traffic & Playout Rules</button>
-            <button type="button" class="tab-btn" onclick="switchRadioTab('tab-profile')">6. 🛠️ Backup & JSON Profile</button>
+            <button type="button" class="tab-btn active" onclick="switchRadioTab('tab-branding')"><?= RadioUiIcons::svg('building', 14) ?> 1. Station Branding &amp; Legal</button>
+            <button type="button" class="tab-btn" onclick="switchRadioTab('tab-slots')"><?= RadioUiIcons::svg('mic', 14) ?> 2. Show Schedule &amp; Rate Card Slots</button>
+            <button type="button" class="tab-btn" onclick="switchRadioTab('tab-packages')"><?= RadioUiIcons::svg('package', 14) ?> 3. Package Deals &amp; Presets</button>
+            <button type="button" class="tab-btn" onclick="switchRadioTab('tab-durations')"><?= RadioUiIcons::svg('clock', 14) ?> 4. Durations &amp; Categories</button>
+            <button type="button" class="tab-btn" onclick="switchRadioTab('tab-playout')"><?= RadioUiIcons::svg('broadcast', 14) ?> 5. Traffic &amp; Playout Rules</button>
+            <button type="button" class="tab-btn" onclick="switchRadioTab('tab-profile')"><?= RadioUiIcons::svg('sliders', 14) ?> 6. Backup &amp; JSON Profile</button>
         </div>
 
         <form method="POST" action="<?= $isEmbedded ? 'index.php?module=Administration&action=radio_station_wizard' : 'index.php?entryPoint=radio_station_wizard' ?>" enctype="multipart/form-data" id="radioWizardForm">
@@ -715,19 +850,75 @@ $exportDir = htmlspecialchars((string) ($cfg['export_dir'] ?? '/srv/myriad_expor
 
                     <div class="grid-3">
                         <div class="form-group">
+                            <label for="primary_color">Primary Brand Color</label>
+                            <div class="color-picker-row">
+                                <input type="color" id="primary_color_picker" value="<?= $primaryColor ?>" oninput="document.getElementById('primary_color').value=this.value.toUpperCase()">
+                                <input type="text" id="primary_color" name="primary_color" value="<?= $primaryColor ?>" pattern="^#[0-9A-Fa-f]{6}$" oninput="if(/^#[0-9A-Fa-f]{6}$/.test(this.value)){document.getElementById('primary_color_picker').value=this.value;}">
+                            </div>
+                            <span class="hint">Used for headers, buttons, Quote/Invoice PDFs, and Client Portal</span>
+                        </div>
+                        <div class="form-group">
+                            <label for="accent_color">Accent Brand Color</label>
+                            <div class="color-picker-row">
+                                <input type="color" id="accent_color_picker" value="<?= $accentColor ?>" oninput="document.getElementById('accent_color').value=this.value.toUpperCase()">
+                                <input type="text" id="accent_color" name="accent_color" value="<?= $accentColor ?>" pattern="^#[0-9A-Fa-f]{6}$" oninput="if(/^#[0-9A-Fa-f]{6}$/.test(this.value)){document.getElementById('accent_color_picker').value=this.value;}">
+                            </div>
+                            <span class="hint">Used for totals, highlights, badges, and secondary accents</span>
+                        </div>
+                        <div class="form-group">
+                            <label for="public_base_url">Public CRM URL (Client Links)</label>
+                            <input type="url" id="public_base_url" name="public_base_url" value="<?= $publicBaseUrl ?>" placeholder="https://crm.yourstation.com">
+                            <span class="hint">Optional external URL used in Client Approval emails (defaults to site_url)</span>
+                        </div>
+                    </div>
+
+                    <div class="grid-3">
+                        <div class="form-group">
                             <label for="vat_number">Tax / VAT Registration Number</label>
                             <input type="text" id="vat_number" name="vat_number" value="<?= $vatNum ?>">
                         </div>
                         <div class="form-group">
-                            <label for="currency_symbol">Currency Symbol</label>
-                            <input type="text" id="currency_symbol" name="currency_symbol" value="<?= $currencySymbol ?>">
-                            <span class="hint">e.g. R, $, €, £</span>
+                            <label for="currency_symbol">Currency Symbol &amp; ISO Code</label>
+                            <div style="display:flex; gap:8px;">
+                                <input type="text" id="currency_symbol" name="currency_symbol" value="<?= $currencySymbol ?>" style="width:70px;" title="Symbol (e.g. R, $)">
+                                <input type="text" id="currency_iso" name="currency_iso" value="<?= $currencyIso ?>" style="flex:1; text-transform:uppercase;" placeholder="ZAR" title="ISO code (e.g. ZAR, USD, GBP)">
+                            </div>
+                            <span class="hint">e.g. R / ZAR, $ / USD, £ / GBP</span>
                         </div>
                         <div class="form-group">
                             <label for="vat_rate">Default VAT Rate (%)</label>
                             <input type="number" step="0.1" id="vat_rate" name="vat_rate" value="<?= $vatRate ?>">
-                            <span class="hint">Standard 15.0% for South Africa</span>
+                            <span class="hint">Applied automatically on Quotes &amp; Tax Invoices</span>
                         </div>
+                    </div>
+
+                    <h4 style="margin: 22px 0 10px 0; color: #334155; border-bottom: 1px solid #e2e8f0; padding-bottom: 6px;">Banking / EFT Payment Details (Optional — Prints on Tax Invoices)</h4>
+
+                    <div class="grid-2">
+                        <div class="form-group">
+                            <label for="bank_name">Bank Name</label>
+                            <input type="text" id="bank_name" name="bank_name" value="<?= $bankName ?>" placeholder="e.g. First National Bank">
+                        </div>
+                        <div class="form-group">
+                            <label for="bank_account_name">Account Holder Name</label>
+                            <input type="text" id="bank_account_name" name="bank_account_name" value="<?= $bankAccountName ?>" placeholder="e.g. Station Broadcasting (Pty) Ltd">
+                        </div>
+                    </div>
+
+                    <div class="grid-2">
+                        <div class="form-group">
+                            <label for="bank_account_number">Account Number</label>
+                            <input type="text" id="bank_account_number" name="bank_account_number" value="<?= $bankAccountNumber ?>" placeholder="e.g. 62000000000">
+                        </div>
+                        <div class="form-group">
+                            <label for="bank_branch_code">Branch / Routing Code</label>
+                            <input type="text" id="bank_branch_code" name="bank_branch_code" value="<?= $bankBranchCode ?>" placeholder="e.g. 250655">
+                        </div>
+                    </div>
+
+                    <div class="form-group" style="margin-bottom: 12px;">
+                        <label for="payment_terms_note">Custom Payment Terms Note</label>
+                        <input type="text" id="payment_terms_note" name="payment_terms_note" value="<?= $paymentTermsNote ?>" placeholder="e.g. Proof of payment must be emailed to billing before campaign air date.">
                     </div>
                 </div>
 
@@ -743,7 +934,7 @@ $exportDir = htmlspecialchars((string) ($cfg['export_dir'] ?? '/srv/myriad_expor
                         </div>
                         <div style="display:flex; gap:8px;">
                             <button type="button" class="btn-tool" onclick="triggerResetDefaults()">
-                                🔄 Reset Slots & Packages
+                                <?= RadioUiIcons::svg('refresh', 14) ?> Reset Slots &amp; Packages
                             </button>
                             <button type="button" class="btn-add-row" onclick="addSlotRow()">
                                 + Add Show Slot
@@ -751,6 +942,7 @@ $exportDir = htmlspecialchars((string) ($cfg['export_dir'] ?? '/srv/myriad_expor
                         </div>
                     </div>
 
+                    <div class="mobile-swipe-hint">← Swipe table horizontally to edit all slot columns →</div>
                     <div class="table-container">
                         <table class="data-table" id="slotsTable">
                             <thead>
@@ -804,7 +996,7 @@ $exportDir = htmlspecialchars((string) ($cfg['export_dir'] ?? '/srv/myriad_expor
                                             <input type="text" name="slots[<?= $code ?>][description]" value="<?= $desc ?>" style="width:100%;" placeholder="Slot description">
                                         </td>
                                         <td style="text-align:center;">
-                                            <button type="button" class="btn-delete-row" title="Delete slot" onclick="deleteTableRow('<?= $rowId ?>')">✕</button>
+                                            <button type="button" class="btn-delete-row" title="Delete slot" onclick="deleteTableRow('<?= $rowId ?>')">&times;</button>
                                         </td>
                                     </tr>
                                 <?php endforeach; ?>
@@ -812,7 +1004,7 @@ $exportDir = htmlspecialchars((string) ($cfg['export_dir'] ?? '/srv/myriad_expor
                         </table>
                     </div>
                     <div style="margin-top:10px; font-size:12px; color:#64748b;">
-                        💡 <em>Tip: 15-second spots calculate at 50%, 45-second spots at 150%, and 60-second spots at 200% of these base rates.</em>
+                        <?= RadioUiIcons::svg('info', 14) ?> <em>Tip: 15-second spots calculate at 50%, 45-second spots at 150%, and 60-second spots at 200% of these base rates.</em>
                     </div>
                 </div>
 
@@ -830,6 +1022,7 @@ $exportDir = htmlspecialchars((string) ($cfg['export_dir'] ?? '/srv/myriad_expor
                         </button>
                     </div>
 
+                    <div class="mobile-swipe-hint">← Swipe table horizontally to edit all package columns →</div>
                     <div class="table-container">
                         <table class="data-table" id="packagesTable">
                             <thead>
@@ -875,10 +1068,10 @@ $exportDir = htmlspecialchars((string) ($cfg['export_dir'] ?? '/srv/myriad_expor
                                         </td>
                                         <td>
                                             <select name="packages[<?= $keyEsc ?>][distribution]" style="width:100%;">
-                                                <option value="prime_drive" <?= $dist === 'prime_drive' ? 'selected' : '' ?>>⚡ Prime Drive (Breakfast + Lunch + Drive)</option>
-                                                <option value="breakfast_focus" <?= $dist === 'breakfast_focus' ? 'selected' : '' ?>>☕ Morning Focus (Breakfast + Midmorning)</option>
-                                                <option value="all_day" <?= $dist === 'all_day' ? 'selected' : '' ?>>☀️ All Day Mon–Fri (06:00–18:00)</option>
-                                                <option value="weekend_included" <?= $dist === 'weekend_included' ? 'selected' : '' ?>>🎉 Full Week + Weekend Prime (Mon–Sun)</option>
+                                                <option value="prime_drive" <?= $dist === 'prime_drive' ? 'selected' : '' ?>>Prime Drive (Breakfast + Lunch + Drive)</option>
+                                                <option value="breakfast_focus" <?= $dist === 'breakfast_focus' ? 'selected' : '' ?>>Morning Focus (Breakfast + Midmorning)</option>
+                                                <option value="all_day" <?= $dist === 'all_day' ? 'selected' : '' ?>>All Day Mon–Fri (06:00–18:00)</option>
+                                                <option value="weekend_included" <?= $dist === 'weekend_included' ? 'selected' : '' ?>>Full Week + Weekend Prime (Mon–Sun)</option>
                                             </select>
                                         </td>
                                         <td>
@@ -888,7 +1081,7 @@ $exportDir = htmlspecialchars((string) ($cfg['export_dir'] ?? '/srv/myriad_expor
                                             </div>
                                         </td>
                                         <td style="text-align:center;">
-                                            <button type="button" class="btn-delete-row" title="Delete package" onclick="deleteTableRow('<?= $pRowId ?>')">✕</button>
+                                            <button type="button" class="btn-delete-row" title="Delete package" onclick="deleteTableRow('<?= $pRowId ?>')">&times;</button>
                                         </td>
                                     </tr>
                                 <?php endforeach; ?>
@@ -995,7 +1188,7 @@ $exportDir = htmlspecialchars((string) ($cfg['export_dir'] ?? '/srv/myriad_expor
                         <h4 style="margin-top:0; color:#334155;">Export Configuration</h4>
                         <p style="font-size:13px; color:#64748b;">Download an authoritative JSON snapshot containing all show dayparts, rate card prices, packages, and station information.</p>
                         <a href="<?= $isEmbedded ? 'index.php?module=Administration&action=radio_station_wizard&subaction=export_json' : 'index.php?entryPoint=radio_station_wizard&subaction=export_json' ?>" class="btn-tool" style="font-size:13.5px; padding:9px 18px;">
-                            📥 Export Station Profile (JSON)
+                            <?= RadioUiIcons::svg('download', 14) ?> Export Station Profile (JSON)
                         </a>
 
                         <hr style="margin:20px 0; border:0; border-top:1px solid #e2e8f0;">
@@ -1003,7 +1196,7 @@ $exportDir = htmlspecialchars((string) ($cfg['export_dir'] ?? '/srv/myriad_expor
                         <h4 style="color:#334155; margin-bottom:8px;">Import Configuration</h4>
                         <p style="font-size:13px; color:#64748b;">Upload a station profile JSON file to provision or restore all settings in a single action.</p>
                         <button type="button" class="btn-tool" onclick="document.getElementById('radioImportFileInput').click()" style="font-size:13.5px; padding:9px 18px;">
-                            📤 Import Station Profile (JSON)
+                            <?= RadioUiIcons::svg('upload', 14) ?> Import Station Profile (JSON)
                         </button>
 
                         <hr style="margin:20px 0; border:0; border-top:1px solid #e2e8f0;">
@@ -1011,7 +1204,7 @@ $exportDir = htmlspecialchars((string) ($cfg['export_dir'] ?? '/srv/myriad_expor
                         <h4 style="color:#334155; margin-bottom:8px;">Restore Rate Card Slots & Packages to Default</h4>
                         <p style="font-size:13px; color:#64748b;">Reset show slots, weekday/weekend rates, and package options to standard rate card defaults while preserving your station's branding.</p>
                         <button type="button" class="btn-tool" onclick="triggerResetDefaults()" style="font-size:13.5px; padding:9px 18px; border-color:#f59e0b; color:#92400e; background:#fffbeb;">
-                            🔄 Reset Slots & Packages to Defaults
+                            <?= RadioUiIcons::svg('refresh', 14) ?> Reset Slots &amp; Packages to Defaults
                         </button>
                     </div>
                 </div>
@@ -1021,20 +1214,20 @@ $exportDir = htmlspecialchars((string) ($cfg['export_dir'] ?? '/srv/myriad_expor
             <div class="wizard-footer">
                 <div style="display:flex; gap:10px; flex-wrap:wrap;">
                     <a href="<?= $isEmbedded ? 'index.php?module=Administration&action=radio_station_wizard&subaction=export_json' : 'index.php?entryPoint=radio_station_wizard&subaction=export_json' ?>" class="btn-tool" title="Export profile JSON">
-                        📥 Export JSON
+                        <?= RadioUiIcons::svg('download', 14) ?> Export JSON
                     </a>
                     <button type="button" class="btn-tool" onclick="document.getElementById('radioImportFileInput').click()">
-                        📤 Import JSON
+                        <?= RadioUiIcons::svg('upload', 14) ?> Import JSON
                     </button>
                     <button type="button" class="btn-tool" onclick="openRadioPreviewModal()">
-                        👁️ Live Quote & Rate Card Preview
+                        <?= RadioUiIcons::svg('eye', 14) ?> Live Quote &amp; Rate Card Preview
                     </button>
                     <button type="button" class="btn-tool" onclick="triggerResetDefaults()">
-                        🔄 Reset Slots & Packages
+                        <?= RadioUiIcons::svg('refresh', 14) ?> Reset Slots &amp; Packages
                     </button>
                 </div>
                 <button type="submit" class="btn-save-main">
-                    💾 Save & Apply Station Configuration
+                    <?= RadioUiIcons::svg('save', 15) ?> Save &amp; Apply Station Configuration
                 </button>
             </div>
         </form>
@@ -1053,8 +1246,8 @@ $exportDir = htmlspecialchars((string) ($cfg['export_dir'] ?? '/srv/myriad_expor
         <div id="radioPreviewModal" style="display:none; position:fixed; inset:0; background:rgba(15,23,42,0.65); z-index:99999; align-items:center; justify-content:center; padding:24px;">
             <div style="background:#fff; width:100%; max-width:860px; max-height:90vh; overflow-y:auto; border-radius:10px; box-shadow:0 20px 45px rgba(0,0,0,0.3); border:1px solid #cbd5e1;">
                 <div style="background:#5E2B83; color:#fff; padding:14px 22px; display:flex; justify-content:space-between; align-items:center;">
-                    <strong style="font-size:16px;">👁️ Live Quote Header & Rate Card Preview</strong>
-                    <button type="button" onclick="document.getElementById('radioPreviewModal').style.display='none'" style="background:rgba(255,255,255,0.2); border:none; color:#fff; padding:4px 12px; border-radius:4px; cursor:pointer; font-weight:700;">✕ Close</button>
+                    <strong style="font-size:16px;"><?= RadioUiIcons::svg('eye', 16) ?> Live Quote Header &amp; Rate Card Preview</strong>
+                    <button type="button" onclick="document.getElementById('radioPreviewModal').style.display='none'" style="background:rgba(255,255,255,0.2); border:none; color:#fff; padding:4px 12px; border-radius:4px; cursor:pointer; font-weight:700;">&times; Close</button>
                 </div>
                 <div style="padding:24px;" id="radioPreviewModalContent">
                 </div>
@@ -1079,6 +1272,9 @@ function switchRadioTab(tabId) {
     });
     if (clickedBtn) {
         clickedBtn.classList.add('active');
+        if (typeof clickedBtn.scrollIntoView === 'function') {
+            clickedBtn.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
+        }
     }
 }
 
@@ -1182,7 +1378,7 @@ function openRadioPreviewModal() {
                 <div><strong>VAT Reg:</strong> ${stVat}</div>
             </div>
         </div>
-        <h4 style="margin:0 0 8px 0; color:#1e293b;">🎙️ Active Rate Card Show Slots (30-Second Spot Rates Excl. VAT)</h4>
+        <h4 style="margin:0 0 8px 0; color:#1e293b;">Active Rate Card Show Slots (30-Second Spot Rates Excl. VAT)</h4>
         <table style="width:100%; border-collapse:collapse; font-size:12.5px; margin-bottom:18px;">
             <thead>
                 <tr style="background:#f1f5f9; text-align:left;">
@@ -1195,7 +1391,7 @@ function openRadioPreviewModal() {
             </thead>
             <tbody>${slotsRowsHtml}</tbody>
         </table>
-        <h4 style="margin:0 0 8px 0; color:#1e293b;">📦 Active Commercial Package Presets</h4>
+        <h4 style="margin:0 0 8px 0; color:#1e293b;">Active Commercial Package Presets</h4>
         <table style="width:100%; border-collapse:collapse; font-size:12.5px;">
             <thead>
                 <tr style="background:#f1f5f9; text-align:left;">
@@ -1248,7 +1444,7 @@ function addSlotRow() {
             <input type="text" name="slots[${key}][description]" value="" style="width:100%;" placeholder="Slot description">
         </td>
         <td style="text-align:center;">
-            <button type="button" class="btn-delete-row" title="Delete slot" onclick="deleteTableRow('${rowId}')">✕</button>
+            <button type="button" class="btn-delete-row" title="Delete slot" onclick="deleteTableRow('${rowId}')">&times;</button>
         </td>
     `;
     tbody.appendChild(tr);
@@ -1283,10 +1479,10 @@ function addPackageRow() {
         </td>
         <td>
             <select name="packages[${key}][distribution]" style="width:100%;">
-                <option value="prime_drive">⚡ Prime Drive (Breakfast + Lunch + Drive)</option>
-                <option value="breakfast_focus">☕ Morning Focus (Breakfast + Midmorning)</option>
-                <option value="all_day">☀️ All Day Mon–Fri (06:00–18:00)</option>
-                <option value="weekend_included">🎉 Full Week + Weekend Prime (Mon–Sun)</option>
+                <option value="prime_drive">Prime Drive (Breakfast + Lunch + Drive)</option>
+                <option value="breakfast_focus">Morning Focus (Breakfast + Midmorning)</option>
+                <option value="all_day">All Day Mon–Fri (06:00–18:00)</option>
+                <option value="weekend_included">Full Week + Weekend Prime (Mon–Sun)</option>
             </select>
         </td>
         <td>
@@ -1296,7 +1492,7 @@ function addPackageRow() {
             </div>
         </td>
         <td style="text-align:center;">
-            <button type="button" class="btn-delete-row" title="Delete package" onclick="deleteTableRow('${rowId}')">✕</button>
+            <button type="button" class="btn-delete-row" title="Delete package" onclick="deleteTableRow('${rowId}')">&times;</button>
         </td>
     `;
     tbody.appendChild(tr);

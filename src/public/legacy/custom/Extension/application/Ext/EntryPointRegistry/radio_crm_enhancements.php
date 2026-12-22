@@ -27,7 +27,7 @@ $entry_point_registry['radio_station_wizard'] = [
 
 $entry_point_registry['generate_presenter_liveread_sheet'] = [
     'file' => 'custom/generate_presenter_liveread_sheet.php',
-    'auth' => false,
+    'auth' => true,
 ];
 
 $entry_point_registry['send_radio_client_email'] = [
@@ -43,4 +43,9 @@ $entry_point_registry['radio_station_dashboard'] = [
 $entry_point_registry['upload_campaign_audio'] = [
     'file' => 'custom/upload_campaign_audio.php',
     'auth' => true,
+];
+
+$entry_point_registry['radio_crm_theme_css'] = [
+    'file' => 'custom/radio_crm_theme_css.php',
+    'auth' => false,
 ];

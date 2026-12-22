@@ -88,4 +88,5 @@ $campaign->status = 'exported_to_myriad';
 $campaign->number_of_spots = (int) ($exportResult['total_plays'] ?? $campaign->number_of_spots);
 $campaign->save();
 
-SugarApplication::redirect('index.php?module=RT_RadioCampaigns&action=DetailView&record=' . urlencode($campaignId));
+$okMsg = urlencode((string) ($exportResult['message'] ?? 'Exported campaign to Myriad successfully.'));
+SugarApplication::redirect('index.php?module=RT_RadioCampaigns&action=DetailView&record=' . urlencode($campaignId) . '&recon_msg=' . $okMsg);

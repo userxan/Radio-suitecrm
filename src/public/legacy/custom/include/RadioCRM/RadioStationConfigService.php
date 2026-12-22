@@ -19,6 +19,9 @@ class RadioStationConfigService
         'station_frequency' => '101.5 FM',
         'station_tagline' => 'Your Voice, Your Station',
         'station_logo_url' => 'custom/include/RadioCRM/radio_station_logo.png',
+        'primary_color' => '#5E2B83',
+        'accent_color' => '#1B8FA3',
+        'public_base_url' => '',
         'station_manager_name' => 'Station Manager / Traffic Director',
         'station_email' => 'traffic@station.local',
         'station_phone' => '+27 11 000 0000',
@@ -27,6 +30,11 @@ class RadioStationConfigService
         'vat_rate' => 15.0,
         'currency_symbol' => 'R',
         'currency_iso' => 'ZAR',
+        'bank_name' => '',
+        'bank_account_name' => '',
+        'bank_account_number' => '',
+        'bank_branch_code' => '',
+        'payment_terms_note' => '',
         'hourly_capacity' => 20,
         'max_ad_minutes_per_hour' => 10.0,
         'cart_range_start' => 2000,
@@ -383,7 +391,346 @@ class RadioStationConfigService
     }
 
     /**
-     * Update the Quote PDF template header with current station branding.
+     * Validate and normalize a 6-digit hex color string (e.g. #5E2B83).
+     */
+    public static function normalizeHexColor(string $hex, string $fallback = '#5E2B83'): string
+    {
+        $clean = trim($hex);
+        if (preg_match('/^#([0-9a-fA-F]{6})$/', $clean)) {
+            return strtoupper($clean);
+        }
+        if (preg_match('/^#([0-9a-fA-F]{3})$/', $clean, $m)) {
+            return strtoupper('#' . $m[1][0] . $m[1][0] . $m[1][1] . $m[1][1] . $m[1][2] . $m[1][2]);
+        }
+        return strtoupper($fallback);
+    }
+
+    /**
+     * Darken or lighten a 6-digit hex color by a factor (e.g. 0.65 darkens by 35%).
+     */
+    public static function adjustHexBrightness(string $hex, float $factor): string
+    {
+        $hex = self::normalizeHexColor($hex);
+        $r = max(0, min(255, (int) round(hexdec(substr($hex, 1, 2)) * $factor)));
+        $g = max(0, min(255, (int) round(hexdec(substr($hex, 3, 2)) * $factor)));
+        $b = max(0, min(255, (int) round(hexdec(substr($hex, 5, 2)) * $factor)));
+        return sprintf('#%02X%02X%02X', $r, $g, $b);
+    }
+
+    /**
+     * Mix a 6-digit hex color with white (ratio 0.90 = 90% white, 10% color).
+     */
+    public static function mixHexWithWhite(string $hex, float $whiteRatio = 0.91): string
+    {
+        $hex = self::normalizeHexColor($hex);
+        $w = max(0.0, min(1.0, $whiteRatio));
+        $c = 1.0 - $w;
+        $r = (int) round(hexdec(substr($hex, 1, 2)) * $c + 255 * $w);
+        $g = (int) round(hexdec(substr($hex, 3, 2)) * $c + 255 * $w);
+        $b = (int) round(hexdec(substr($hex, 5, 2)) * $c + 255 * $w);
+        return sprintf('#%02X%02X%02X', $r, $g, $b);
+    }
+
+    /**
+     * Return derived theme color tokens for UI templates and PDFs.
+     *
+     * @return array{primary:string, primary_dark:string, primary_soft:string, accent:string, accent_soft:string}
+     */
+    public static function getThemePalette(mixed $db = null, ?array $settingsOverride = null): array
+    {
+        $cfg = $settingsOverride ?? self::getSettings($db);
+        $primary = self::normalizeHexColor((string) ($cfg['primary_color'] ?? '#5E2B83'), '#5E2B83');
+        $accent = self::normalizeHexColor((string) ($cfg['accent_color'] ?? '#1B8FA3'), '#1B8FA3');
+        return [
+            'primary' => $primary,
+            'primary_dark' => self::adjustHexBrightness($primary, 0.62),
+            'primary_soft' => self::mixHexWithWhite($primary, 0.92),
+            'accent' => $accent,
+            'accent_soft' => self::mixHexWithWhite($accent, 0.90),
+        ];
+    }
+
+    /**
+     * Return absolute base URL pointing to /legacy for external client links and PDF assets.
+     */
+    public static function getPublicLegacyBaseUrl(mixed $db = null, ?array $settingsOverride = null): string
+    {
+        $cfg = $settingsOverride ?? self::getSettings($db);
+        $base = trim((string) ($cfg['public_base_url'] ?? ''));
+        if ($base === '') {
+            $base = trim((string) ($GLOBALS['sugar_config']['site_url'] ?? ''));
+        }
+        if ($base === '' && !empty($_SERVER['HTTP_HOST'])) {
+            $scheme = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') ? 'https' : 'http';
+            $base = $scheme . '://' . $_SERVER['HTTP_HOST'];
+        }
+        $base = rtrim($base, '/');
+        if ($base === '') {
+            return '';
+        }
+        if (str_ends_with($base, '/legacy')) {
+            return $base;
+        }
+        return $base . '/legacy';
+    }
+
+    /**
+     * Flatten multiline HTML fragments to single-line TCPDF-safe HTML.
+     */
+    private static function flattenPdfHtml(string $html): string
+    {
+        return trim((string) preg_replace('/>\s+</', '><', preg_replace('/\s*\R\s*/', ' ', $html)));
+    }
+
+    /**
+     * Build Quote PDF header, body, and footer HTML from current station settings.
+     *
+     * @return array{header:string, body:string, footer:string}
+     */
+    public static function buildQuotePdfParts(array $settings, string $legacyDir = '/var/www/html/public/legacy'): array
+    {
+        $palette = self::getThemePalette(null, $settings);
+        $primary = $palette['primary'];
+        $accent = $palette['accent'];
+        $light = $palette['primary_soft'];
+        $grey = '#5F6B78';
+
+        $stationName = htmlspecialchars((string) ($settings['station_name'] ?? 'Community Radio FM'), ENT_QUOTES);
+        $stationTagline = htmlspecialchars((string) ($settings['station_tagline'] ?? 'Your Voice, Your Station'), ENT_QUOTES);
+        $currencyIso = htmlspecialchars((string) ($settings['currency_iso'] ?? 'ZAR'), ENT_QUOTES);
+        $vatRate = htmlspecialchars((string) ($settings['vat_rate'] ?? '15'), ENT_QUOTES);
+
+        $siteUrl = rtrim((string) ($GLOBALS['sugar_config']['site_url'] ?? ''), '/');
+        $customLogoUrl = (string) ($settings['station_logo_url'] ?? '');
+        if ($customLogoUrl !== '' && str_starts_with($customLogoUrl, 'http')) {
+            $logo = $customLogoUrl;
+        } elseif ($customLogoUrl !== '' && file_exists($legacyDir . '/' . ltrim($customLogoUrl, '/'))) {
+            $logo = $siteUrl . '/legacy/' . ltrim($customLogoUrl, '/');
+        } else {
+            $logo = $siteUrl . '/legacy/custom/include/RadioCRM/radio_station_logo.png';
+        }
+
+        $headerHtml = <<<HTML
+<table width="100%" cellpadding="2" cellspacing="0">
+<tr>
+<td width="16%"><img src="{$logo}" width="62" height="62" /></td>
+<td width="50%"><font size="15" color="{$primary}"><b>{$stationName}</b></font><br /><font size="8" color="{$grey}">{$stationTagline}</font></td>
+<td width="34%" align="right"><font size="20" color="{$accent}"><b>QUOTATION</b></font></td>
+</tr>
+</table>
+<hr />
+HTML;
+
+        $bodyHtml = <<<HTML
+<table width="100%" cellpadding="6" cellspacing="0">
+<tr>
+<td width="48%" bgcolor="{$light}"><font size="10" color="{$primary}"><b>PREPARED FOR</b></font><br /><font size="9"><b>\$aos_quotes_billing_account</b><br />Attn: \$aos_quotes_billing_contact</font></td>
+<td width="4%"> </td>
+<td width="48%" bgcolor="{$light}"><font size="10" color="{$primary}"><b>QUOTE DETAILS</b></font><br /><font size="9"><b>Quote No:</b> #\$aos_quotes_number<br /><b>Reference:</b> \$aos_quotes_name<br /><b>Campaign Start:</b> \$aos_quotes_campaign_start_date_c<br /><b>Campaign End:</b> \$aos_quotes_campaign_end_date_c</font></td>
+</tr>
+</table>
+<br />
+<table width="100%" cellpadding="5" cellspacing="0" border="0">
+<tr bgcolor="{$primary}">
+<td width="8%" align="center"><font size="9" color="#FFFFFF"><b>Qty</b></font></td>
+<td width="26%"><font size="9" color="#FFFFFF"><b>Product</b></font></td>
+<td width="30%"><font size="9" color="#FFFFFF"><b>Description</b></font></td>
+<td width="12%" align="right"><font size="9" color="#FFFFFF"><b>Unit Price</b></font></td>
+<td width="12%" align="right"><font size="9" color="#FFFFFF"><b>VAT</b></font></td>
+<td width="12%" align="right"><font size="9" color="#FFFFFF"><b>Total</b></font></td>
+</tr>
+<tr>
+<td width="8%" align="center" style="border-bottom: 1px solid #DDDDDD;"><font size="9">\$aos_products_quotes_product_qty</font></td>
+<td width="26%" style="border-bottom: 1px solid #DDDDDD;"><font size="9"><b>\$aos_products_quotes_name</b></font><br /><font size="7" color="{$grey}">\$aos_products_quotes_part_number</font></td>
+<td width="30%" style="border-bottom: 1px solid #DDDDDD;"><font size="8">\$aos_products_quotes_item_description</font></td>
+<td width="12%" align="right" style="border-bottom: 1px solid #DDDDDD;"><font size="9">\$aos_products_quotes_product_unit_price</font></td>
+<td width="12%" align="right" style="border-bottom: 1px solid #DDDDDD;"><font size="9">\$aos_products_quotes_vat_amt</font></td>
+<td width="12%" align="right" style="border-bottom: 1px solid #DDDDDD;"><font size="9"><b>\$aos_products_quotes_product_total_price</b></font></td>
+</tr>
+</table>
+<br />
+<table width="100%" cellpadding="5" cellspacing="0">
+<tr>
+<td width="56%"> </td>
+<td width="24%"><font size="10" color="{$grey}">Subtotal (Net)</font></td>
+<td width="20%" align="right"><font size="10">\$aos_quotes_subtotal_amount</font></td>
+</tr>
+<tr>
+<td width="56%"> </td>
+<td width="24%"><font size="10" color="{$grey}">VAT ({$vatRate}%)</font></td>
+<td width="20%" align="right"><font size="10">\$aos_quotes_tax_amount</font></td>
+</tr>
+<tr>
+<td width="56%"> </td>
+<td width="24%" bgcolor="{$accent}"><font size="10" color="#FFFFFF"><b>TOTAL (Incl. VAT)</b></font></td>
+<td width="20%" bgcolor="{$accent}" align="right"><font size="10" color="#FFFFFF"><b>\$aos_quotes_total_amount</b></font></td>
+</tr>
+</table>
+<br /><br />
+<font size="8" color="{$grey}">All amounts are in {$currencyIso}. This quotation is subject to standard radio advertising terms and conditions.</font>
+HTML;
+
+        $footerHtml = <<<HTML
+<hr />
+<table width="100%" cellpadding="2" cellspacing="0">
+<tr>
+<td width="75%"><font size="8" color="{$grey}">{$stationName} | {$stationTagline}</font></td>
+<td width="25%" align="right"><font size="8" color="{$grey}">Page {PAGENO}</font></td>
+</tr>
+</table>
+HTML;
+
+        return [
+            'header' => self::flattenPdfHtml($headerHtml),
+            'body' => self::flattenPdfHtml($bodyHtml),
+            'footer' => self::flattenPdfHtml($footerHtml),
+        ];
+    }
+
+    /**
+     * Build Tax Invoice PDF header, body (with optional EFT banking details), and footer HTML.
+     *
+     * @return array{header:string, body:string, footer:string}
+     */
+    public static function buildInvoicePdfParts(array $settings, string $legacyDir = '/var/www/html/public/legacy'): array
+    {
+        $palette = self::getThemePalette(null, $settings);
+        $primary = $palette['primary'];
+        $accent = $palette['accent'];
+        $light = $palette['primary_soft'];
+        $grey = '#5F6B78';
+
+        $stationName = htmlspecialchars((string) ($settings['station_name'] ?? 'Community Radio FM'), ENT_QUOTES);
+        $stationTagline = htmlspecialchars((string) ($settings['station_tagline'] ?? 'Your Voice, Your Station'), ENT_QUOTES);
+        $studioAddress = htmlspecialchars((string) ($settings['studio_address'] ?? ''), ENT_QUOTES);
+        $stationPhone = htmlspecialchars((string) ($settings['station_phone'] ?? ''), ENT_QUOTES);
+        $stationEmail = htmlspecialchars((string) ($settings['station_email'] ?? ''), ENT_QUOTES);
+        $vatNumber = htmlspecialchars((string) ($settings['vat_number'] ?? ''), ENT_QUOTES);
+        $vatRate = htmlspecialchars((string) ($settings['vat_rate'] ?? '15'), ENT_QUOTES);
+        $currencyIso = htmlspecialchars((string) ($settings['currency_iso'] ?? 'ZAR'), ENT_QUOTES);
+
+        $bankName = htmlspecialchars(trim((string) ($settings['bank_name'] ?? '')), ENT_QUOTES);
+        $bankAcctName = htmlspecialchars(trim((string) ($settings['bank_account_name'] ?? '')), ENT_QUOTES);
+        $bankAcctNum = htmlspecialchars(trim((string) ($settings['bank_account_number'] ?? '')), ENT_QUOTES);
+        $bankBranch = htmlspecialchars(trim((string) ($settings['bank_branch_code'] ?? '')), ENT_QUOTES);
+        $termsNote = htmlspecialchars(trim((string) ($settings['payment_terms_note'] ?? '')), ENT_QUOTES);
+
+        $siteUrl = rtrim((string) ($GLOBALS['sugar_config']['site_url'] ?? ''), '/');
+        $customLogoUrl = (string) ($settings['station_logo_url'] ?? '');
+        if ($customLogoUrl !== '' && str_starts_with($customLogoUrl, 'http')) {
+            $logo = $customLogoUrl;
+        } elseif ($customLogoUrl !== '' && file_exists($legacyDir . '/' . ltrim($customLogoUrl, '/'))) {
+            $logo = $siteUrl . '/legacy/' . ltrim($customLogoUrl, '/');
+        } else {
+            $logo = $siteUrl . '/legacy/custom/include/RadioCRM/radio_station_logo.png';
+        }
+
+        $contactParts = array_filter([
+            $stationPhone,
+            $stationEmail,
+            $vatNumber !== '' ? "VAT No: {$vatNumber}" : '',
+        ]);
+        $contactLine = implode(' | ', $contactParts);
+
+        $bankParts = [];
+        if ($bankName !== '') {
+            $bankParts[] = "<b>Bank:</b> {$bankName}";
+        }
+        if ($bankAcctName !== '') {
+            $bankParts[] = "<b>Account Holder:</b> {$bankAcctName}";
+        }
+        if ($bankAcctNum !== '') {
+            $bankParts[] = "<b>Account No:</b> {$bankAcctNum}";
+        }
+        if ($bankBranch !== '') {
+            $bankParts[] = "<b>Branch Code:</b> {$bankBranch}";
+        }
+        $bankLineHtml = !empty($bankParts) ? '<br />' . implode(' &nbsp;|&nbsp; ', $bankParts) : '';
+        $termsHtml = $termsNote !== '' ? '<br />' . $termsNote : '';
+
+        $headerHtml = <<<HTML
+<table width="100%" cellpadding="2" cellspacing="0">
+<tr>
+<td width="16%"><img src="{$logo}" width="62" height="62" /></td>
+<td width="50%"><font size="15" color="{$primary}"><b>{$stationName}</b></font><br /><font size="8" color="{$grey}">{$stationTagline}</font><br /><font size="7" color="{$grey}">{$studioAddress}</font></td>
+<td width="34%" align="right"><font size="19" color="{$accent}"><b>TAX INVOICE</b></font><br /><font size="8" color="{$grey}">{$contactLine}</font></td>
+</tr>
+</table>
+<hr />
+HTML;
+
+        $bodyHtml = <<<HTML
+<table width="100%" cellpadding="6" cellspacing="0">
+<tr>
+<td width="48%" bgcolor="{$light}"><font size="10" color="{$primary}"><b>BILL TO</b></font><br /><font size="9"><b>\$aos_invoices_billing_account</b><br />Attn: \$aos_invoices_billing_contact<br />\$aos_invoices_billing_address_street<br />\$aos_invoices_billing_address_city \$aos_invoices_billing_address_postalcode</font></td>
+<td width="4%"> </td>
+<td width="48%" bgcolor="{$light}"><font size="10" color="{$primary}"><b>INVOICE DETAILS</b></font><br /><font size="9"><b>Invoice No:</b> #\$aos_invoices_number<br /><b>Reference:</b> \$aos_invoices_name<br /><b>Invoice Date:</b> \$aos_invoices_invoice_date<br /><b>Due Date:</b> \$aos_invoices_due_date<br /><b>Status:</b> \$aos_invoices_status<br /><b>Sales Rep:</b> \$aos_invoices_assigned_user_name</font></td>
+</tr>
+</table>
+<br />
+<table width="100%" cellpadding="5" cellspacing="0" border="0">
+<tr bgcolor="{$primary}">
+<td width="8%" align="center"><font size="9" color="#FFFFFF"><b>Qty</b></font></td>
+<td width="26%"><font size="9" color="#FFFFFF"><b>Product / Slot</b></font></td>
+<td width="30%"><font size="9" color="#FFFFFF"><b>Description</b></font></td>
+<td width="12%" align="right"><font size="9" color="#FFFFFF"><b>Unit Price</b></font></td>
+<td width="12%" align="right"><font size="9" color="#FFFFFF"><b>VAT</b></font></td>
+<td width="12%" align="right"><font size="9" color="#FFFFFF"><b>Total</b></font></td>
+</tr>
+<tr>
+<td width="8%" align="center" style="border-bottom: 1px solid #DDDDDD;"><font size="9">\$aos_products_quotes_product_qty</font></td>
+<td width="26%" style="border-bottom: 1px solid #DDDDDD;"><font size="9"><b>\$aos_products_quotes_name</b></font><br /><font size="7" color="{$grey}">\$aos_products_quotes_part_number</font></td>
+<td width="30%" style="border-bottom: 1px solid #DDDDDD;"><font size="8">\$aos_products_quotes_item_description</font></td>
+<td width="12%" align="right" style="border-bottom: 1px solid #DDDDDD;"><font size="9">\$aos_products_quotes_product_unit_price</font></td>
+<td width="12%" align="right" style="border-bottom: 1px solid #DDDDDD;"><font size="9">\$aos_products_quotes_vat_amt</font></td>
+<td width="12%" align="right" style="border-bottom: 1px solid #DDDDDD;"><font size="9"><b>\$aos_products_quotes_product_total_price</b></font></td>
+</tr>
+</table>
+<br />
+<table width="100%" cellpadding="5" cellspacing="0">
+<tr>
+<td width="56%"> </td>
+<td width="24%"><font size="10" color="{$grey}">Subtotal (Excl. VAT)</font></td>
+<td width="20%" align="right"><font size="10">\$aos_invoices_subtotal_amount</font></td>
+</tr>
+<tr>
+<td width="56%"> </td>
+<td width="24%"><font size="10" color="{$grey}">VAT ({$vatRate}%)</font></td>
+<td width="20%" align="right"><font size="10">\$aos_invoices_tax_amount</font></td>
+</tr>
+<tr>
+<td width="56%"> </td>
+<td width="24%" bgcolor="{$accent}"><font size="10" color="#FFFFFF"><b>TOTAL DUE (Incl. VAT)</b></font></td>
+<td width="20%" bgcolor="{$accent}" align="right"><font size="10" color="#FFFFFF"><b>\$aos_invoices_total_amount</b></font></td>
+</tr>
+</table>
+<br /><br />
+<table width="100%" cellpadding="6" cellspacing="0">
+<tr>
+<td width="100%" bgcolor="{$light}"><font size="9" color="{$primary}"><b>PAYMENT INSTRUCTIONS</b></font><br /><font size="8" color="{$grey}">All amounts are in {$currencyIso}. Please quote Invoice <b>#\$aos_invoices_number</b> as your payment reference. Payment is due by <b>\$aos_invoices_due_date</b>.{$bankLineHtml}{$termsHtml}</font></td>
+</tr>
+</table>
+HTML;
+
+        $footerHtml = <<<HTML
+<hr />
+<table width="100%" cellpadding="2" cellspacing="0">
+<tr>
+<td width="75%"><font size="8" color="{$grey}">{$stationName} | {$contactLine}</font></td>
+<td width="25%" align="right"><font size="8" color="{$grey}">Page {PAGENO}</font></td>
+</tr>
+</table>
+HTML;
+
+        return [
+            'header' => self::flattenPdfHtml($headerHtml),
+            'body' => self::flattenPdfHtml($bodyHtml),
+            'footer' => self::flattenPdfHtml($footerHtml),
+        ];
+    }
+
+    /**
+     * Update both the Quote PDF and Tax Invoice PDF templates with current station branding, colors & EFT details.
      */
     public static function updatePdfTemplate(array $branding, mixed $db = null): bool
     {
@@ -394,61 +741,29 @@ class RadioStationConfigService
             return false;
         }
 
-        $templateId = 'f4b47a53-2fc1-469c-a5c2-fae4dba3cf55';
-        $siteUrl = rtrim((string) ($GLOBALS['sugar_config']['site_url'] ?? ''), '/');
-        $stationName = htmlspecialchars((string) ($branding['station_name'] ?? 'Community Radio FM'), ENT_QUOTES);
-        $stationTagline = htmlspecialchars((string) ($branding['station_tagline'] ?? 'Your Voice, Your Station'), ENT_QUOTES);
-        $logoUrl = (string) ($branding['station_logo_url'] ?? 'custom/include/RadioCRM/radio_station_logo.png');
-        $fullLogoUrl = str_starts_with($logoUrl, 'http') ? $logoUrl : "{$siteUrl}/legacy/{$logoUrl}";
-
-        $purple = '#6B2C91';
-        $teal = '#1A8CA3';
-        $grey = '#5F6B78';
-
-        $headerHtml = <<<HTML
-<table width="100%" cellpadding="2" cellspacing="0">
-<tr>
-<td width="16%"><img src="{$fullLogoUrl}" width="62" height="62" /></td>
-<td width="50%"><font size="15" color="{$purple}"><b>{$stationName}</b></font><br /><font size="8" color="{$grey}">{$stationTagline}</font></td>
-<td width="34%" align="right"><font size="20" color="{$teal}"><b>QUOTATION</b></font></td>
-</tr>
-</table>
-<hr />
-HTML;
-
-        $hdrEsc = $db->quote($headerHtml);
+        $merged = array_merge(self::getSettings($db), $branding);
         $now = gmdate('Y-m-d H:i:s');
+
+        $quoteParts = self::buildQuotePdfParts($merged);
+        $qBodyEsc = $db->quote(htmlspecialchars($quoteParts['body']));
+        $qHdrEsc = $db->quote(htmlspecialchars($quoteParts['header']));
+        $qFtrEsc = $db->quote(htmlspecialchars($quoteParts['footer']));
+        $quoteTemplateId = 'f4b47a53-2fc1-469c-a5c2-fae4dba3cf55';
         $db->query(
             "UPDATE aos_pdf_templates
-             SET pdfheader = '{$hdrEsc}', date_modified = '{$now}'
-             WHERE id = '{$templateId}'",
+             SET description = '{$qBodyEsc}', pdfheader = '{$qHdrEsc}', pdffooter = '{$qFtrEsc}', date_modified = '{$now}'
+             WHERE (id = '{$quoteTemplateId}' OR name = 'Standard Radio Quote PDF') AND deleted = 0",
             false
         );
 
-        // Also synchronize the Tax Invoice PDF template header & footer with updated station branding
+        $invParts = self::buildInvoicePdfParts($merged);
+        $invBodyEsc = $db->quote(htmlspecialchars($invParts['body']));
+        $invHdrEsc = $db->quote(htmlspecialchars($invParts['header']));
+        $invFtrEsc = $db->quote(htmlspecialchars($invParts['footer']));
         $invoiceTemplateId = 'e5a8c210-7b3d-4f19-9a4e-82c1d6b0f911';
-        $studioAddress = htmlspecialchars((string) ($branding['studio_address'] ?? ''), ENT_QUOTES);
-        $stationPhone = htmlspecialchars((string) ($branding['station_phone'] ?? ''), ENT_QUOTES);
-        $stationEmail = htmlspecialchars((string) ($branding['station_email'] ?? ''), ENT_QUOTES);
-        $vatNumber = htmlspecialchars((string) ($branding['vat_number'] ?? ''), ENT_QUOTES);
-        $contactParts = array_filter([
-            $stationPhone,
-            $stationEmail,
-            $vatNumber !== '' ? "VAT No: {$vatNumber}" : '',
-        ]);
-        $contactLine = implode(' | ', $contactParts);
-
-        $invHeaderHtml = <<<HTML
-<table width="100%" cellpadding="2" cellspacing="0"><tr><td width="16%"><img src="{$fullLogoUrl}" width="62" height="62" /></td><td width="50%"><font size="15" color="{$purple}"><b>{$stationName}</b></font><br /><font size="8" color="{$grey}">{$stationTagline}</font><br /><font size="7" color="{$grey}">{$studioAddress}</font></td><td width="34%" align="right"><font size="19" color="{$teal}"><b>TAX INVOICE</b></font><br /><font size="8" color="{$grey}">{$contactLine}</font></td></tr></table><hr />
-HTML;
-        $invFooterHtml = <<<HTML
-<hr /><table width="100%" cellpadding="2" cellspacing="0"><tr><td width="75%"><font size="8" color="{$grey}">{$stationName} | {$contactLine}</font></td><td width="25%" align="right"><font size="8" color="{$grey}">Page {PAGENO}</font></td></tr></table>
-HTML;
-        $invHdrEsc = $db->quote(htmlspecialchars(trim($invHeaderHtml)));
-        $invFtrEsc = $db->quote(htmlspecialchars(trim($invFooterHtml)));
         $db->query(
             "UPDATE aos_pdf_templates
-             SET pdfheader = '{$invHdrEsc}', pdffooter = '{$invFtrEsc}', date_modified = '{$now}'
+             SET description = '{$invBodyEsc}', pdfheader = '{$invHdrEsc}', pdffooter = '{$invFtrEsc}', date_modified = '{$now}'
              WHERE (id = '{$invoiceTemplateId}' OR name = 'Standard Radio Tax Invoice PDF') AND deleted = 0",
             false
         );
@@ -482,7 +797,7 @@ HTML;
             @mkdir($targetDir, 0775, true);
         }
 
-        $targetFilename = "station_logo_{$ext}";
+        $targetFilename = "station_logo.{$ext}";
         $targetPath = "{$targetDir}/{$targetFilename}";
 
         if (!move_uploaded_file($fileArray['tmp_name'], $targetPath)) {

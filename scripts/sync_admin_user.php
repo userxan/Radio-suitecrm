@@ -1,6 +1,7 @@
 <?php
 // scripts/sync_admin_user.php
-// Ensures admin user and credentials from .env are synchronized to SuiteCRM users table.
+// Ensures admin user (ID 1) credentials from .env are synchronized to SuiteCRM users table
+// without touching or deleting any other staff accounts (Sales Reps, Traffic, Studio).
 
 $repoDir = dirname(__DIR__);
 $envPaths = [
@@ -8,7 +9,7 @@ $envPaths = [
     '/opt/radio_crm_repo/.env',
     '/var/www/html/.env.radiocrm',
     '/var/www/html/.env',
-    '/var/www/.env'
+    '/var/www/.env',
 ];
 
 foreach ($envPaths as $envFile) {
@@ -47,54 +48,38 @@ if (empty($adminPass)) {
 }
 
 // Connect to MariaDB
-$mysqli = @new mysqli($dbHost, $dbUser, $dbPass, $dbName, (int)$dbPort);
+$mysqli = @new mysqli($dbHost, $dbUser, $dbPass, $dbName, (int) $dbPort);
 if ($mysqli->connect_error) {
     // Try as root
-    $mysqli = @new mysqli($dbHost, 'root', $dbRootPass, $dbName, (int)$dbPort);
+    $mysqli = @new mysqli($dbHost, 'root', $dbRootPass, $dbName, (int) $dbPort);
     if ($mysqli->connect_error) {
         fwrite(STDERR, "[SyncAdmin] DB connection failed: " . $mysqli->connect_error . "\n");
         exit(1);
     }
 }
 
-// Remove any stale non-admin or secondary users
-$mysqli->query("DELETE FROM users WHERE id != '1'");
-
 // SuiteCRM password hash: password_hash(strtolower(md5($password)), PASSWORD_DEFAULT)
 $userHash = password_hash(strtolower(md5($adminPass)), PASSWORD_DEFAULT);
 $escapedHash = $mysqli->real_escape_string($userHash);
 $escapedUser = $mysqli->real_escape_string($adminUser);
 
-// Ensure User ID 1 exists with configured username, password, and generic system admin identity
+// Ensure User ID 1 exists with configured username & password while preserving all other users
 $res = $mysqli->query("SELECT id FROM users WHERE id='1'");
 if ($res && $res->num_rows > 0) {
-    $mysqli->query("UPDATE users SET 
-        user_name='{$escapedUser}', 
-        user_hash='{$escapedHash}', 
-        first_name='System', 
-        last_name='Administrator', 
-        title='System Administrator',
-        department=NULL,
-        phone_work=NULL,
-        phone_home=NULL,
-        phone_mobile=NULL,
-        phone_other=NULL,
-        phone_fax=NULL,
-        address_street=NULL,
-        address_city=NULL,
-        address_state=NULL,
-        address_country=NULL,
-        address_postalcode=NULL,
-        status='Active', 
-        employee_status='Active', 
-        is_admin=1, 
-        deleted=0 
+    $mysqli->query("UPDATE users SET
+        user_name='{$escapedUser}',
+        user_hash='{$escapedHash}',
+        status='Active',
+        employee_status='Active',
+        is_admin=1,
+        deleted=0
     WHERE id='1'");
-    echo "[SyncAdmin] Updated User ID 1 (user_name='{$adminUser}') with configured password.\n";
+    echo "[SyncAdmin] Updated User ID 1 (user_name='{$adminUser}') credentials while preserving all other users.\n";
 } else {
-    $mysqli->query("INSERT INTO users (id, user_name, user_hash, status, employee_status, is_admin, deleted, sugar_login, first_name, last_name, title, date_entered, date_modified) 
+    $mysqli->query("INSERT INTO users (id, user_name, user_hash, status, employee_status, is_admin, deleted, sugar_login, first_name, last_name, title, date_entered, date_modified)
                     VALUES ('1', '{$escapedUser}', '{$escapedHash}', 'Active', 'Active', 1, 0, 1, 'System', 'Administrator', 'System Administrator', NOW(), NOW())");
     echo "[SyncAdmin] Created User ID 1 (user_name='{$adminUser}').\n";
 }
 
-echo "[SyncAdmin] Done! Admin credentials synchronized. Username: '{$adminUser}' can log in with password '{$adminPass}'.\n";
+$mysqli->close();
+echo "[SyncAdmin] Done! Admin credentials synchronized for user '{$adminUser}'.\n";

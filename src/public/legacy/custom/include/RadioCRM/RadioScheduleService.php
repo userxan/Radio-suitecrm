@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace RadioCRM;
 
 require_once __DIR__ . '/RadioStationConfigService.php';
+require_once __DIR__ . '/RadioUiIcons.php';
 
 use DateTimeImmutable;
 use DateTimeZone;
@@ -2026,33 +2027,56 @@ class RadioScheduleService
             }
         }
 
+        $palette = RadioStationConfigService::getThemePalette($db, $stConfig);
+        $affPrimary = htmlspecialchars($palette['primary'], ENT_QUOTES);
+        $affPrimarySoft = htmlspecialchars($palette['primary_soft'], ENT_QUOTES);
+        $affAccent = htmlspecialchars($palette['accent'], ENT_QUOTES);
+
         $html = <<<HTML
 <!DOCTYPE html>
 <html>
 <head>
 <meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Broadcast Affidavit - {$campName}</title>
 <style>
-body { font-family: Arial, sans-serif; font-size: 12px; color: #222; margin: 20px; }
+body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif; font-size: 12px; color: #1e293b; margin: 20px; background: #fff; }
+.aff-wrap { max-width: 880px; margin: 0 auto; }
+.print-bar { display: flex; justify-content: flex-end; gap: 8px; margin-bottom: 14px; }
+.print-btn { padding: 7px 14px; border-radius: 6px; border: none; background: {$affPrimary}; color: #fff; font-weight: 600; font-size: 12.5px; cursor: pointer; text-decoration: none; }
 table { width: 100%; border-collapse: collapse; margin-top: 10px; }
-th { background: #5E2B83; color: #fff; padding: 8px; text-align: left; }
+th { background: {$affPrimary}; color: #fff; padding: 8px; text-align: left; }
 td { padding: 6px; }
-.header { border-bottom: 3px solid #5E2B83; padding-bottom: 10px; }
-.meta-box { background: #f7f5fa; border: 1px solid #d4c7e6; padding: 12px; border-radius: 4px; margin-top: 15px; }
-.cert { margin-top: 25px; padding: 12px; background: #eef8f9; border-left: 4px solid #1B8FA3; font-style: italic; }
+.header { border-bottom: 3px solid {$affPrimary}; padding-bottom: 10px; }
+.meta-box { background: {$affPrimarySoft}; border: 1px solid #d4c7e6; padding: 12px; border-radius: 6px; margin-top: 15px; }
+.cert { margin-top: 22px; padding: 12px 14px; background: #f8fafc; border-left: 4px solid {$affAccent}; font-style: italic; line-height: 1.5; }
+.table-scroll { width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; }
+@media (max-width: 640px) {
+    body { margin: 10px; font-size: 12.5px; }
+    .print-bar { justify-content: stretch; }
+    .print-btn { width: 100%; text-align: center; padding: 10px 14px; }
+    .header table, .header tbody, .header tr, .header td,
+    .meta-box table, .meta-box tbody, .meta-box tr, .meta-box td { display: block !important; width: 100% !important; text-align: left !important; }
+    .header td { padding: 4px 0 !important; }
+}
+@media print { .print-bar { display: none !important; } body { margin: 8mm; } }
 </style>
 </head>
 <body>
+<div class="aff-wrap">
+<div class="print-bar">
+    <button type="button" class="print-btn" onclick="window.print()"><svg class="rc-ico" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="display:inline-block;vertical-align:-0.18em;flex-shrink:0;"><polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg> Print / Save PDF</button>
+</div>
 <div class="header">
     <table border="0">
         <tr>
             <td width="15%">{$logoHtml}</td>
             <td width="55%">
-                <h2 style="margin:0; color:#5E2B83;">{$stName}</h2>
+                <h2 style="margin:0; color:{$affPrimary};">{$stName}</h2>
                 <div style="color:#666; font-size:11px;">{$stAddress}<br>{$stTagline}</div>
             </td>
             <td width="30%" align="right">
-                <h3 style="margin:0; color:#1B8FA3;">BROADCAST AFFIDAVIT</h3>
+                <h3 style="margin:0; color:{$affAccent};">BROADCAST AFFIDAVIT</h3>
                 <div style="font-size:11px; color:#555;">Proof of Performance<br>Issued: {$nowDate}</div>
             </td>
         </tr>
@@ -2077,7 +2101,7 @@ td { padding: 6px; }
             <td><strong>Contracted Spots:</strong></td>
             <td>{$scheduledSpots}</td>
             <td><strong>Certified Aired Plays:</strong></td>
-            <td><strong style="color:#5E2B83;">{$verifiedCount}</strong></td>
+            <td><strong style="color:{$affPrimary};">{$verifiedCount}</strong></td>
         </tr>
     </table>
 </div>
@@ -2086,7 +2110,7 @@ td { padding: 6px; }
     This document serves as the official Broadcast Affidavit and Proof of Performance certifying that the commercial advertisement referenced above was broadcast on {$stName} as scheduled on the dates and times verified below by our Myriad automated broadcast playout logs.
 </div>
 
-<h4 style="color:#5E2B83; margin-top:20px; margin-bottom:5px;">Verified Playout Audit Log</h4>
+<h4 style="color:{$affPrimary}; margin-top:20px; margin-bottom:5px;">Verified Playout Audit Log</h4>
 <table border="1" bordercolor="#ccc" cellpadding="4" cellspacing="0">
     <thead>
         <tr>
@@ -2114,6 +2138,7 @@ td { padding: 6px; }
         </td>
     </tr>
 </table>
+</div>
 </body>
 </html>
 HTML;
@@ -2650,7 +2675,7 @@ HTML;
             $sTitle = htmlspecialchars($bucket['title'], ENT_QUOTES);
             $sHours = htmlspecialchars($bucket['hours'], ENT_QUOTES);
             $sectionsHtml .= "<div class='slot-card'>"
-                . "<div class='slot-header'><span>🎙️ {$sTitle}</span><span class='slot-time'>{$sHours}</span></div>"
+                . "<div class='slot-header'><span><svg class='rc-ico' width='15' height='15' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round' aria-hidden='true' style='display:inline-block;vertical-align:-0.18em;flex-shrink:0;'><path d='M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z'/><path d='M19 10v2a7 7 0 0 1-14 0v-2'/><line x1='12' y1='19' x2='12' y2='23'/><line x1='8' y1='23' x2='16' y2='23'/></svg> {$sTitle}</span><span class='slot-time'>{$sHours}</span></div>"
                 . "<div class='slot-body'>";
 
             foreach ($bucket['items'] as $idx => $item) {
@@ -2669,7 +2694,7 @@ HTML;
                     . "<div><span class='pill'>Cart: {$cart}</span> <span class='pill'>{$dur}</span> <span class='pill'>{$hrs}</span> <span class='pill'>Presenter: {$tal}</span></div>"
                     . "</div>"
                     . "<div class='read-script'>{$scr}</div>"
-                    . "<div class='read-signoff'>☐ Read On-Air &nbsp;&nbsp; Actual Time: __________ &nbsp;&nbsp; Presenter Initials: ______</div>"
+                    . "<div class='read-signoff'><span style='display:inline-block;width:12px;height:12px;border:1.5px solid #475569;border-radius:2px;vertical-align:-2px;margin-right:4px;'></span>Read On-Air &nbsp;&nbsp; Actual Time: __________ &nbsp;&nbsp; Presenter Initials: ______</div>"
                     . "</div>";
             }
             $sectionsHtml .= "</div></div>";
@@ -2679,30 +2704,47 @@ HTML;
             $sectionsHtml = "<div style='padding:24px; background:#fff; border:1px solid #d0d7de; border-radius:8px; text-align:center; color:#57606a;'>No scheduled live reads or spots found for {$dayFull} ({$dateYmd}).</div>";
         }
 
+        $lrPalette = RadioStationConfigService::getThemePalette($db, $stConfig);
+        $lrPrimary = htmlspecialchars($lrPalette['primary'], ENT_QUOTES);
+        $lrPrimaryDark = htmlspecialchars($lrPalette['primary_dark'], ENT_QUOTES);
+        $lrAccent = htmlspecialchars($lrPalette['accent'], ENT_QUOTES);
+
         $html = <<<HTML
 <!DOCTYPE html>
 <html>
 <head>
 <meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{$stName} - Studio Presenter Live-Read Run Sheet ({$dateYmd})</title>
 <style>
 body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif; background: #f4f6f9; color: #1f2328; margin: 0; padding: 24px; }
 .sheet-container { max-width: 960px; margin: 0 auto; }
-.top-bar { display: flex; justify-content: space-between; align-items: center; background: linear-gradient(135deg, #5E2B83 0%, #3b1954 100%); color: #fff; padding: 20px 24px; border-radius: 8px; margin-bottom: 20px; }
+.top-bar { display: flex; justify-content: space-between; align-items: center; background: linear-gradient(135deg, {$lrPrimary} 0%, {$lrPrimaryDark} 100%); color: #fff; padding: 20px 24px; border-radius: 8px; margin-bottom: 20px; }
 .top-bar h1 { margin: 0; font-size: 20px; }
 .top-bar p { margin: 4px 0 0; font-size: 13px; opacity: 0.9; }
 .controls-bar { background: #fff; border: 1px solid #d0d7de; padding: 12px 18px; border-radius: 8px; margin-bottom: 20px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; }
 .slot-card { background: #fff; border: 1px solid #d0d7de; border-radius: 8px; margin-bottom: 18px; overflow: hidden; page-break-inside: avoid; }
 .slot-header { background: #24292f; color: #fff; padding: 10px 16px; font-weight: 700; font-size: 15px; display: flex; justify-content: space-between; align-items: center; }
-.slot-time { background: #1B8FA3; padding: 3px 10px; border-radius: 12px; font-size: 12px; }
+.slot-time { background: {$lrAccent}; padding: 3px 10px; border-radius: 12px; font-size: 12px; }
 .slot-body { padding: 14px 16px; }
 .read-item { border: 1px solid #e1e4e8; border-radius: 6px; padding: 12px 14px; margin-bottom: 12px; background: #fafbfc; }
 .read-item:last-child { margin-bottom: 0; }
 .read-meta { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 8px; font-size: 13px; }
 .pill { display: inline-block; background: #eef8f9; color: #0f5664; border: 1px solid #b6e3eb; padding: 2px 8px; border-radius: 10px; font-size: 11px; font-weight: 600; }
-.read-script { background: #fffdf5; border-left: 4px solid #5E2B83; padding: 12px 14px; font-family: Georgia, serif; font-size: 15px; line-height: 1.55; color: #111; margin-bottom: 8px; }
+.read-script { background: #fffdf5; border-left: 4px solid {$lrPrimary}; padding: 12px 14px; font-family: Georgia, serif; font-size: 15px; line-height: 1.55; color: #111; margin-bottom: 8px; }
 .read-signoff { font-size: 12px; color: #57606a; font-family: monospace; text-align: right; }
-.btn { padding: 8px 14px; border-radius: 6px; border: 1px solid #d0d7de; background: #5E2B83; color: #fff; font-weight: 600; cursor: pointer; text-decoration: none; font-size: 13px; }
+.btn { padding: 8px 14px; border-radius: 6px; border: 1px solid #d0d7de; background: {$lrPrimary}; color: #fff; font-weight: 600; cursor: pointer; text-decoration: none; font-size: 13px; }
+@media (max-width: 768px) {
+    body { padding: 10px; }
+    .top-bar { padding: 16px; }
+    .top-bar h1 { font-size: 17px; line-height: 1.3; }
+    .controls-bar { padding: 12px; flex-direction: column; align-items: stretch; }
+    .controls-bar form { width: 100%; flex-direction: column; align-items: stretch !important; }
+    .controls-bar input[type="date"], .controls-bar .btn { width: 100%; box-sizing: border-box; text-align: center; min-height: 40px; }
+    .controls-bar > div { display: grid !important; grid-template-columns: 1fr; width: 100%; }
+    .slot-header { flex-direction: column; align-items: flex-start; gap: 6px; font-size: 14px; }
+    .read-script { font-size: 14.5px; padding: 12px; }
+}
 @media print { .controls-bar { display: none !important; } body { background: #fff; padding: 0; } }
 </style>
 </head>
@@ -2710,20 +2752,21 @@ body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial
 <div class="sheet-container">
     <div class="top-bar">
         <div>
-            <h1>🎙️ {$stName} ({$stFreq}) — Studio Presenter Live-Read & Commercial Run Sheet</h1>
+            <h1><svg class="rc-ico" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="display:inline-block;vertical-align:-0.18em;flex-shrink:0;"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/><line x1="8" y1="23" x2="16" y2="23"/></svg> {$stName} ({$stFreq}) — Studio Presenter Live-Read & Commercial Run Sheet</h1>
             <p>Broadcast Date: <strong>{$dayFull}, {$dateYmd}</strong> &bull; Active Show Dayparts: {$slotsActive} &bull; Total Scheduled Spots/Reads: {$totalReads}</p>
         </div>
     </div>
 
     <div class="controls-bar">
-        <form method="GET" action="index.php" style="display:flex; align-items:center; gap:10px; margin:0;">
+        <form method="GET" action="index.php" style="display:flex; align-items:center; gap:10px; margin:0; flex-wrap:wrap;">
             <input type="hidden" name="entryPoint" value="generate_presenter_liveread_sheet">
             <label style="font-size:13px; font-weight:600;">Select Broadcast Date:</label>
             <input type="date" name="date" value="{$dateYmd}" style="padding:6px 10px; border:1px solid #d0d7de; border-radius:6px;">
-            <button type="submit" class="btn" style="background:#0969da; border-color:#0969da;">Load Date</button>
+            <button type="submit" class="btn" style="background:{$lrAccent}; border-color:{$lrAccent};">Load Date</button>
         </form>
-        <div style="display:flex; gap:8px;">
-            <button type="button" class="btn" onclick="window.print()">🖨️ Print Studio Sheet</button>
+        <div style="display:flex; gap:8px; flex-wrap:wrap;">
+            <button type="button" class="btn" onclick="window.print()"><svg class="rc-ico" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="display:inline-block;vertical-align:-0.18em;flex-shrink:0;"><polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg> Print Studio Sheet</button>
+            <a href="index.php?entryPoint=radio_station_dashboard" class="btn" style="background:#334155; border-color:#334155;"><svg class="rc-ico" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="display:inline-block;vertical-align:-0.18em;flex-shrink:0;"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg> Dashboard</a>
             <a href="index.php?module=RT_RadioCampaigns&action=index" class="btn" style="background:#6e7781; border-color:#6e7781;">← Campaigns</a>
         </div>
     </div>
@@ -2744,21 +2787,81 @@ HTML;
     }
 
     /**
-     * Dispatch a Client Approval Link or Broadcast Affidavit email to the client and record an outbox audit copy.
-     *
-     * @return array{success:bool, message:string, recipient:string, subject:string, outbox_file:string}
+     * Resolve the best client email address for a campaign from its linked Quote's Billing Contact or Account.
      */
-    public static function sendClientNotificationEmail(string $campaignId, string $emailType = 'approval', string $recipientEmail = '', mixed $db = null): array
+    public static function resolveCampaignClientEmail(string $campaignId, mixed $db = null): string
     {
         $campaignId = trim($campaignId);
         if ($campaignId === '') {
-            return ['success' => false, 'message' => 'Campaign ID is required.', 'recipient' => '', 'subject' => '', 'outbox_file' => ''];
+            return '';
         }
         if ($db === null && isset($GLOBALS['db']) && is_object($GLOBALS['db'])) {
             $db = $GLOBALS['db'];
         }
         if (!is_object($db) || !method_exists($db, 'query')) {
-            return ['success' => false, 'message' => 'Database connection required.', 'recipient' => '', 'subject' => '', 'outbox_file' => ''];
+            return '';
+        }
+
+        $cIdEsc = $db->quote($campaignId);
+        $qRes = $db->query(
+            "SELECT q.billing_contact_id, q.billing_account_id
+             FROM rt_radiocampaigns c
+             LEFT JOIN aos_quotes q ON q.id = c.linked_quote_id AND q.deleted = 0
+             WHERE c.id = '{$cIdEsc}' AND c.deleted = 0
+             LIMIT 1",
+            false
+        );
+        $qRow = $qRes ? $db->fetchByAssoc($qRes) : null;
+        if (!$qRow) {
+            return '';
+        }
+
+        $candidates = [
+            ['bean_module' => 'Contacts', 'bean_id' => trim((string) ($qRow['billing_contact_id'] ?? ''))],
+            ['bean_module' => 'Accounts', 'bean_id' => trim((string) ($qRow['billing_account_id'] ?? ''))],
+        ];
+
+        foreach ($candidates as $cand) {
+            if ($cand['bean_id'] === '') {
+                continue;
+            }
+            $mEsc = $db->quote($cand['bean_module']);
+            $bEsc = $db->quote($cand['bean_id']);
+            $eRes = $db->query(
+                "SELECT ea.email_address
+                 FROM email_addr_bean_rel rel
+                 JOIN email_addresses ea ON ea.id = rel.email_address_id AND ea.deleted = 0 AND ea.invalid_email = 0
+                 WHERE rel.bean_module = '{$mEsc}' AND rel.bean_id = '{$bEsc}' AND rel.deleted = 0
+                 ORDER BY rel.primary_address DESC, ea.date_modified DESC
+                 LIMIT 1",
+                false
+            );
+            $eRow = $eRes ? $db->fetchByAssoc($eRes) : null;
+            if ($eRow && !empty($eRow['email_address'])) {
+                return trim((string) $eRow['email_address']);
+            }
+        }
+
+        return '';
+    }
+
+    /**
+     * Dispatch a Client Approval Link or Broadcast Affidavit email to the client via SuiteCRM SMTP (when configured)
+     * and always record a timestamped audit copy in /srv/myriad_exports/email_outbox.
+     *
+     * @return array<string, mixed>
+     */
+    public static function sendClientNotificationEmail(string $campaignId, string $emailType = 'approval', string $recipientEmail = '', mixed $db = null): array
+    {
+        $campaignId = trim($campaignId);
+        if ($campaignId === '') {
+            return ['success' => false, 'message' => 'Campaign ID is required.', 'recipient' => '', 'subject' => '', 'outbox_file' => '', 'delivery_mode' => 'error', 'token' => '', 'review_url' => ''];
+        }
+        if ($db === null && isset($GLOBALS['db']) && is_object($GLOBALS['db'])) {
+            $db = $GLOBALS['db'];
+        }
+        if (!is_object($db) || !method_exists($db, 'query')) {
+            return ['success' => false, 'message' => 'Database connection required.', 'recipient' => '', 'subject' => '', 'outbox_file' => '', 'delivery_mode' => 'error', 'token' => '', 'review_url' => ''];
         }
 
         $cIdEsc = $db->quote($campaignId);
@@ -2773,16 +2876,22 @@ HTML;
         );
         $camp = $campRes ? $db->fetchByAssoc($campRes) : null;
         if (!$camp) {
-            return ['success' => false, 'message' => 'Campaign not found.', 'recipient' => '', 'subject' => '', 'outbox_file' => ''];
+            return ['success' => false, 'message' => 'Campaign not found.', 'recipient' => '', 'subject' => '', 'outbox_file' => '', 'delivery_mode' => 'error', 'token' => '', 'review_url' => ''];
         }
 
         $stConfig = RadioStationConfigService::getSettings($db);
+        $palette = RadioStationConfigService::getThemePalette($db, $stConfig);
         $stName = (string) ($stConfig['station_name'] ?? 'Community Radio FM');
-        $stEmail = (string) ($stConfig['station_email'] ?: 'traffic@radiostation.co.za');
+        $stEmail = (string) ($stConfig['station_email'] ?: 'traffic@station.local');
+        $primaryHex = htmlspecialchars($palette['primary'], ENT_QUOTES);
+        $accentHex = htmlspecialchars($palette['accent'], ENT_QUOTES);
 
         $recipient = trim($recipientEmail);
         if ($recipient === '') {
-            $recipient = 'client@advertiser.co.za';
+            $recipient = self::resolveCampaignClientEmail($campaignId, $db);
+        }
+        if ($recipient === '') {
+            $recipient = 'client@advertiser.local';
         }
 
         $token = (string) ($camp['client_approval_token'] ?? '');
@@ -2792,35 +2901,42 @@ HTML;
             $db->query("UPDATE rt_radiocampaigns SET client_approval_token = '{$tokEsc}' WHERE id = '{$cIdEsc}'", false);
         }
 
+        $legacyBase = RadioStationConfigService::getPublicLegacyBaseUrl($db, $stConfig);
+        $reviewRel = "index.php?entryPoint=radio_campaign_client_review&token={$token}";
+        $reviewUrl = ($legacyBase !== '' ? $legacyBase . '/' : '') . $reviewRel;
+        $reviewUrlEsc = htmlspecialchars($reviewUrl, ENT_QUOTES);
+
         if ($emailType === 'affidavit') {
             $aff = self::generateBroadcastAffidavitHtml($campaignId, $db);
             $subject = "{$stName} - Official Broadcast Affidavit: {$camp['name']}";
             $bodyHtml = $aff['html'] ?? '<p>Broadcast Affidavit attached.</p>';
         } else {
-            $reviewUrl = "index.php?entryPoint=radio_campaign_client_review&token={$token}";
             $subject = "{$stName} - Commercial Creative Approval Required: {$camp['name']}";
             $cNameEsc = htmlspecialchars((string) $camp['name'], ENT_QUOTES);
             $stNameEsc = htmlspecialchars($stName, ENT_QUOTES);
+            $stEmailEsc = htmlspecialchars($stEmail, ENT_QUOTES);
             $scriptEsc = nl2br(htmlspecialchars((string) ($camp['script_text'] ?: 'Script ready for review.'), ENT_QUOTES));
             $bodyHtml = <<<HTML
 <!DOCTYPE html>
 <html>
-<body style="font-family:Arial,sans-serif; color:#24292f; line-height:1.6;">
-    <div style="max-width:640px; margin:20px auto; border:1px solid #d0d7de; border-radius:8px; padding:24px;">
-        <h2 style="color:#5E2B83; margin-top:0;">{$stNameEsc} — Commercial Copy & Audio Sign-Off</h2>
+<body style="font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,sans-serif; color:#1e293b; line-height:1.6; background:#f8fafc; margin:0; padding:20px;">
+    <div style="max-width:640px; margin:0 auto; background:#ffffff; border:1px solid #d0d7de; border-top:4px solid {$primaryHex}; border-radius:8px; padding:24px;">
+        <h2 style="color:{$primaryHex}; margin-top:0;">{$stNameEsc} — Commercial Copy &amp; Audio Sign-Off</h2>
         <p>Dear Valued Advertiser,</p>
         <p>Your radio campaign <strong>{$cNameEsc}</strong> ({$camp['start_date']} to {$camp['end_date']}, {$camp['number_of_spots']} spots) is ready for creative review and broadcast authorization.</p>
-        <div style="background:#fffdf5; border-left:4px solid #5E2B83; padding:12px 16px; margin:16px 0;">
+        <div style="background:#fffdf5; border-left:4px solid {$primaryHex}; padding:12px 16px; margin:16px 0;">
             <strong>Commercial Script Copy:</strong><br>{$scriptEsc}
         </div>
-        <p><a href="{$reviewUrl}" style="display:inline-block; padding:10px 20px; background:#1a7f37; color:#ffffff; text-decoration:none; border-radius:6px; font-weight:bold;">Review & Approve Campaign Online</a></p>
-        <p style="font-size:12px; color:#57606a;">Dispatched by {$stNameEsc} Traffic & Production Department ({$stEmail})</p>
+        <p><a href="{$reviewUrlEsc}" style="display:inline-block; padding:11px 22px; background:{$accentHex}; color:#ffffff; text-decoration:none; border-radius:6px; font-weight:bold;">Review &amp; Approve Campaign Online</a></p>
+        <p style="font-size:12px; color:#64748b; word-break:break-all;">Direct link: <a href="{$reviewUrlEsc}" style="color:{$primaryHex};">{$reviewUrlEsc}</a></p>
+        <p style="font-size:12px; color:#57606a; border-top:1px solid #e2e8f0; padding-top:12px;">Dispatched by {$stNameEsc} Traffic &amp; Production Department ({$stEmailEsc})</p>
     </div>
 </body>
 </html>
 HTML;
         }
 
+        // 1. Always write timestamped HTML audit copy to station outbox
         $outboxDir = '/srv/myriad_exports/email_outbox';
         if (!is_dir($outboxDir)) {
             @mkdir($outboxDir, 02775, true);
@@ -2828,34 +2944,83 @@ HTML;
         $safeType = preg_replace('/[^a-z0-9_-]/i', '', $emailType);
         $fileName = sprintf('email_%s_%s_%s.html', $safeType, substr(preg_replace('/[^a-zA-Z0-9]/', '', $campaignId), 0, 8), date('Ymd_His'));
         $filePath = $outboxDir . '/' . $fileName;
-        $headerMeta = "<!-- To: {$recipient} | From: {$stEmail} | Subject: {$subject} | Date: " . gmdate('c') . " -->\n";
+        $headerMeta = "<!-- To: {$recipient} | From: {$stEmail} | Subject: {$subject} | ReviewURL: {$reviewUrl} | Date: " . gmdate('c') . " -->\n";
         @file_put_contents($filePath, $headerMeta . $bodyHtml);
+
+        // 2. Attempt real SMTP delivery via SuiteCRM's configured Outbound Email when available
+        $smtpSent = false;
+        $smtpNote = 'SMTP not configured in SuiteCRM Outbound Email settings; saved to audit outbox.';
+        if (filter_var($recipient, FILTER_VALIDATE_EMAIL) && !str_ends_with(strtolower($recipient), '.local')) {
+            try {
+                if (file_exists('include/SugarPHPMailer.php')) {
+                    require_once 'include/SugarPHPMailer.php';
+                }
+                if (class_exists('OutboundEmail') && class_exists('SugarPHPMailer')) {
+                    $oe = new \OutboundEmail();
+                    $oe = $oe->getSystemMailerSettings();
+                    if (!empty($oe->mail_smtpserver)) {
+                        $mail = new \SugarPHPMailer();
+                        $mail->setMailerForSystem();
+                        $mail->From = filter_var($stEmail, FILTER_VALIDATE_EMAIL) ? $stEmail : ($oe->mail_smtpuser ?: 'noreply@localhost');
+                        $mail->FromName = $stName;
+                        $mail->Subject = $subject;
+                        $mail->Body = $bodyHtml;
+                        $mail->AltBody = strip_tags(str_replace(['<br>', '<br/>', '<br />'], "\n", $bodyHtml)) . "\n\nReview link: {$reviewUrl}";
+                        $mail->isHTML(true);
+                        $mail->AddAddress($recipient);
+                        $mail->prepForOutbound();
+                        if ($mail->Send()) {
+                            $smtpSent = true;
+                            $smtpNote = 'Delivered via SuiteCRM SMTP and archived to station outbox.';
+                        } else {
+                            $smtpNote = 'SMTP send failed (' . trim((string) ($mail->ErrorInfo ?? 'unknown error')) . '); saved to audit outbox.';
+                        }
+                    }
+                }
+            } catch (\Throwable $e) {
+                $smtpNote = 'SMTP skipped (' . $e->getMessage() . '); saved to audit outbox.';
+            }
+        }
+
+        $deliveryMode = $smtpSent ? 'smtp_and_outbox' : 'outbox_only';
+        $statusMsg = $smtpSent
+            ? "Client {$emailType} notification sent via SMTP to {$recipient} and archived in station outbox ({$fileName})."
+            : "Client {$emailType} notification prepared for {$recipient} and archived in station outbox ({$fileName}). {$smtpNote}";
 
         return [
             'success' => true,
-            'message' => "Client {$emailType} notification dispatched to {$recipient} and logged in station email outbox ({$fileName}).",
+            'message' => $statusMsg,
             'recipient' => $recipient,
             'subject' => $subject,
             'outbox_file' => $fileName,
+            'delivery_mode' => $deliveryMode,
+            'smtp_sent' => $smtpSent,
+            'smtp_note' => $smtpNote,
+            'token' => $token,
+            'review_url' => $reviewUrl,
         ];
     }
 
     /**
      * Compute comprehensive Station Manager Dashboard metrics strictly from Invoices (AOS_Invoices):
-     * - Revenue & spots invoiced by Show Slot
+     * - Revenue & spots invoiced by Show Slot (filtered by selected month or all-time)
      * - Expiring campaigns (next 14 days)
      * - Production & copy pipeline breakdown
      * - ICASA compliance report summary (sourced strictly from Invoices)
      *
      * @return array<string, mixed>
      */
-    public static function getStationDashboardMetrics(?int $year = null, ?int $month = null, mixed $db = null): array
+    public static function getStationDashboardMetrics(?int $year = null, ?int $month = null, mixed $db = null, string $scope = 'month'): array
     {
         if ($db === null && isset($GLOBALS['db']) && is_object($GLOBALS['db'])) {
             $db = $GLOBALS['db'];
         }
         $yr = $year ?: (int) date('Y');
         $mo = $month ?: (int) date('n');
+        $scope = ($scope === 'all') ? 'all' : 'month';
+
+        $monthStart = sprintf('%04d-%02d-01', $yr, $mo);
+        $monthEnd = date('Y-m-t', strtotime($monthStart));
 
         $stConfig = RadioStationConfigService::getSettings($db);
         $confSlots = $stConfig['slots'] ?? RadioStationConfigService::DEFAULT_SLOTS;
@@ -2876,12 +3041,19 @@ HTML;
         $totalBookedSpots = 0;
 
         if (is_object($db) && method_exists($db, 'query')) {
+            $dateClause = '';
+            if ($scope === 'month') {
+                $msEsc = $db->quote($monthStart);
+                $meEsc = $db->quote($monthEnd);
+                $dateClause = " AND COALESCE(inv.invoice_date, DATE(inv.date_entered)) BETWEEN '{$msEsc}' AND '{$meEsc}'";
+            }
+
             // Strictly query AOS_Invoices line items (parent_type = 'AOS_Invoices'), never AOS_Quotes
             $lineRes = $db->query(
                 "SELECT pq.part_number, pq.name, SUM(pq.product_qty) AS total_qty, SUM(pq.product_total_price) AS total_net
                  FROM aos_products_quotes pq
                  JOIN aos_invoices inv ON inv.id = pq.parent_id AND inv.deleted = 0
-                 WHERE pq.deleted = 0 AND pq.parent_type = 'AOS_Invoices'
+                 WHERE pq.deleted = 0 AND pq.parent_type = 'AOS_Invoices'{$dateClause}
                  GROUP BY pq.part_number, pq.name",
                 false
             );
@@ -2920,6 +3092,7 @@ HTML;
             'Exported' => 0,
         ];
         $activeCampaignCount = 0;
+        $pendingApprovalCount = 0;
 
         if (is_object($db) && method_exists($db, 'query')) {
             $cRes = $db->query(
@@ -2937,6 +3110,9 @@ HTML;
                 while ($c = $db->fetchByAssoc($cRes)) {
                     $activeCampaignCount++;
                     $pStat = (string) ($c['production_status'] ?: 'Draft');
+                    if (strcasecmp($pStat, 'Approved') !== 0) {
+                        $pendingApprovalCount++;
+                    }
                     if ((string) ($c['status'] ?? '') === 'exported_to_myriad') {
                         $pipelineCounts['Exported']++;
                     } elseif (isset($pipelineCounts[$pStat])) {
@@ -2961,9 +3137,12 @@ HTML;
             'station_name' => $stConfig['station_name'] ?? 'Community Radio FM',
             'currency_symbol' => $stConfig['currency_symbol'] ?? 'R',
             'data_source' => 'AOS_Invoices',
+            'scope' => $scope,
+            'period_label' => $scope === 'all' ? 'All Time' : sprintf('%04d-%02d', $yr, $mo),
             'total_booked_revenue' => $totalBookedRevenue,
             'total_booked_spots' => $totalBookedSpots,
             'active_campaigns_count' => $activeCampaignCount,
+            'pending_approval_count' => $pendingApprovalCount,
             'revenue_by_slot' => array_values($revenueBySlot),
             'expiring_campaigns' => $expiringCampaigns,
             'pipeline_counts' => $pipelineCounts,
