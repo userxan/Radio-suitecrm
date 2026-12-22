@@ -484,3 +484,20 @@ docker exec radio_crm_web rm -rf /var/www/html/cache/prod/pools/system/*
 # Synchronize admin credentials and reset login attempts
 docker exec radio_crm_web php /opt/radio_crm_repo/scripts/sync_admin_user.php
 ```
+
+---
+
+## Uninstalling Radio CRM
+
+To remove Radio CRM containers (`radio_crm_web`, `radio_crm_mariadb`), database volumes, `/var/www/html`, and `/opt/suitecrm` while leaving Docker Engine itself intact:
+
+```bash
+# Option 1: Interactive local uninstall (takes a final pre-uninstall backup first)
+sudo /opt/suitecrm/uninstall_radio_crm.sh
+
+# Option 2: 1-Line non-interactive uninstall (preserves /srv/radio_crm_backups & /srv/myriad_exports)
+curl -fsSL https://raw.githubusercontent.com/userxan/Radio-suitecrm/master/uninstall_radio_crm.sh | sudo bash -s -- --yes
+
+# Option 3: Complete wipe including all backups and Myriad exports
+curl -fsSL https://raw.githubusercontent.com/userxan/Radio-suitecrm/master/uninstall_radio_crm.sh | sudo bash -s -- --yes --purge-all
+```

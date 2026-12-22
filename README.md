@@ -38,6 +38,21 @@ docker compose up -d --build && sudo ./install_radio_crm.sh
 
 ---
 
+### Uninstall Radio CRM:
+
+```bash
+# Interactive local uninstall (takes a final DB backup & preserves /srv/radio_crm_backups):
+sudo /opt/suitecrm/uninstall_radio_crm.sh
+
+# 1-Line automated uninstall (non-interactive, preserves backups & Myriad exports):
+curl -fsSL https://raw.githubusercontent.com/userxan/Radio-suitecrm/master/uninstall_radio_crm.sh | sudo bash -s -- --yes
+
+# Complete wipe (also deletes /srv/myriad_exports and /srv/radio_crm_backups):
+curl -fsSL https://raw.githubusercontent.com/userxan/Radio-suitecrm/master/uninstall_radio_crm.sh | sudo bash -s -- --yes --purge-all
+```
+
+---
+
 ## 1. Architecture & Workflow Overview
 
 ```mermaid
@@ -96,7 +111,9 @@ flowchart TD
 ├── docker-compose.yml                  # radio_crm_web + radio_crm_mariadb orchestration
 ├── .env.example                        # Template for environment variables (no secrets in Git)
 ├── station_profile.example.json        # Template for automated station branding & rate cards
+├── quick_install.sh                    # 1-line automated fresh-server bootstrapper
 ├── install_radio_crm.sh                # One-command master installer, verifier & backup script
+├── uninstall_radio_crm.sh              # Safe uninstaller (preserves backups unless --purge-all)
 ├── INSTALL.md                          # Full step-by-step installation & deployment guide
 ├── MANIFEST.sha256                     # SHA-256 checksum manifest of all tracked project files
 ├── docker/
