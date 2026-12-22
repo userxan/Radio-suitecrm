@@ -81,8 +81,10 @@ if [ ! -f .env ]; then
 fi
 # Auto-detect public / primary host IP if SUITECRM_SITE_URL is empty or placeholder
 CURRENT_SITE_URL="$(grep '^SUITECRM_SITE_URL=' .env 2>/dev/null | cut -d '=' -f2- || echo '')"
-if [ -z "${CURRENT_SITE_URL}" ] || [ "${CURRENT_SITE_URL}" = "http://127.0.0.1" ] || [ "${CURRENT_SITE_URL}" = "http://84.8.141.105" ]; then
-    DETECTED_IP="$(curl -s4 --max-time 2 https://ifconfig.me 2>/dev/null || hostname -I | awk '{print $1}')"
+PRIMARY_IP="$(hostname -I 2>/dev/null | awk '{print $1}' || echo '')"
+PUBLIC_IP="$(curl -s4 --max-time 2 https://ifconfig.me 2>/dev/null || echo '')"
+if [ -z "${CURRENT_SITE_URL}" ] || [ "${CURRENT_SITE_URL}" = "http://127.0.0.1" ] || [ "${CURRENT_SITE_URL}" = "http://84.8.141.105" ] || { [ -n "${PUBLIC_IP}" ] && [ -n "${PRIMARY_IP}" ] && [ "${PRIMARY_IP}" != "${PUBLIC_IP}" ] && [ "${CURRENT_SITE_URL}" = "http://${PUBLIC_IP}" ]; }; then
+    DETECTED_IP="${PRIMARY_IP:-${PUBLIC_IP}}"
     if [ -n "${DETECTED_IP}" ]; then
         sed -i "s|^SUITECRM_SITE_URL=.*|SUITECRM_SITE_URL=http://${DETECTED_IP}|g" .env
         echo "  = Configured SUITECRM_SITE_URL=http://${DETECTED_IP}"

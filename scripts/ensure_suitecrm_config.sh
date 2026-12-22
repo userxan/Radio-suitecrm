@@ -47,7 +47,7 @@ SUITECRM_SITE_URL="${SUITECRM_SITE_URL:-}"
 
 # Auto-detect public or primary IP if SUITECRM_SITE_URL is not set or default
 if [ -z "${SUITECRM_SITE_URL}" ] || [ "${SUITECRM_SITE_URL}" = "http://127.0.0.1" ] || [ "${SUITECRM_SITE_URL}" = "http://84.8.141.105" ]; then
-    DETECTED_IP="$(curl -s4 --max-time 2 https://ifconfig.me 2>/dev/null || hostname -I | awk '{print $1}' || echo '')"
+    DETECTED_IP="$(hostname -I 2>/dev/null | awk '{print $1}' || curl -s4 --max-time 2 https://ifconfig.me 2>/dev/null || echo '')"
     if [ -n "${DETECTED_IP}" ]; then
         SUITECRM_SITE_URL="http://${DETECTED_IP}"
     else
